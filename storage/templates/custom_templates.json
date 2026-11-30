@@ -1,0 +1,134 @@
+[
+    {
+        "id":  "png_strip3_wedding_gold",
+        "name":  "Royal Champagne Botanical",
+        "category":  "Wedding \u0026 Elegant",
+        "layoutId":  "strip-3",
+        "overlayUrl":  "/storage/templates/png_strip3_wedding_gold.png",
+        "bgColor":  "#121110",
+        "textColor":  "#fef08a",
+        "borderColor":  "#d4af37",
+        "createdAt":  "2026-11-21T21:47:38.8976014+07:00"
+    },
+    {
+        "id":  "png_strip3_street_doodle",
+        "name":  "Monochrome Street Doodle",
+        "category":  "Artistic \u0026 Expressive",
+        "layoutId":  "strip-3",
+        "overlayUrl":  "/storage/templates/png_strip3_street_doodle.png",
+        "bgColor":  "#090a0c",
+        "textColor":  "#ffffff",
+        "borderColor":  "#38bdf8",
+        "createdAt":  "2026-11-21T21:47:39.0445890+07:00"
+    },
+    {
+        "id":  "png_strip3_ivory_editorial",
+        "name":  "Editorial Vogue Ivory",
+        "category":  "Wedding \u0026 Elegant",
+        "layoutId":  "strip-3",
+        "overlayUrl":  "/storage/templates/png_strip3_ivory_editorial.png",
+        "bgColor":  "#f7f4ef",
+        "textColor":  "#1c1917",
+        "borderColor":  "#1c1917",
+        "createdAt":  "2026-11-21T21:47:39.1101294+07:00"
+    },
+    {
+        "id":  "png_strip3_celestial_noir",
+        "name":  "Celestial Midnight Gold",
+        "category":  "Wedding \u0026 Elegant",
+        "layoutId":  "strip-3",
+        "overlayUrl":  "/storage/templates/png_strip3_celestial_noir.png",
+        "bgColor":  "#0b1120",
+        "textColor":  "#fef3c7",
+        "borderColor":  "#fbbf24",
+        "createdAt":  "2026-11-21T21:47:39.1483229+07:00"
+    },
+    {
+        "id":  "png_strip3_sakura_pink",
+        "name":  "Rose Gold Watercolor",
+        "category":  "Cute \u0026 Pastel",
+        "layoutId":  "strip-3",
+        "overlayUrl":  "/storage/templates/png_strip3_sakura_pink.png",
+        "bgColor":  "#fff1f2",
+        "textColor":  "#881337",
+        "borderColor":  "#be123c",
+        "createdAt":  "2026-11-21T21:47:39.1906821+07:00"
+    },
+    {
+        "id":  "png_strip3_kodak_film",
+        "name":  "Analog Cinema 35mm",
+        "category":  "Retro \u0026 Film",
+        "layoutId":  "strip-3",
+        "overlayUrl":  "/storage/templates/png_strip3_kodak_film.png",
+        "bgColor":  "#0a0a0a",
+        "textColor":  "#fbbf24",
+        "borderColor":  "#f59e0b",
+        "createdAt":  "2026-11-21T21:47:39.2353634+07:00"
+    },
+    {
+        "id":  "png_strip3_emerald_gala",
+        "name":  "Emerald Velvet \u0026 Gold",
+        "category":  "Wedding \u0026 Elegant",
+        "layoutId":  "strip-3",
+        "overlayUrl":  "/storage/templates/png_strip3_emerald_gala.png",
+        "bgColor":  "#042f2e",
+        "textColor":  "#fef08a",
+        "borderColor":  "#d4af37",
+        "createdAt":  "2026-11-21T21:47:39.2810530+07:00"
+    },
+    {
+        "id":  "png_strip3_cashmere_latte",
+        "name":  "Warm Cashmere Editorial",
+        "category":  "Wedding \u0026 Elegant",
+        "layoutId":  "strip-3",
+        "overlayUrl":  "/storage/templates/png_strip3_cashmere_latte.png",
+        "bgColor":  "#f5ebe6",
+        "textColor":  "#451a03",
+        "borderColor":  "#78350f",
+        "createdAt":  "2026-11-21T21:47:39.3224237+07:00"
+    },
+    {
+        "id":  "png_strip3_pearl_silk",
+        "name":  "Pearl Silk Minimalist",
+        "category":  "Korean Aesthetic",
+        "layoutId":  "strip-3",
+        "overlayUrl":  "/storage/templates/png_strip3_pearl_silk.png",
+        "bgColor":  "#f8fafc",
+        "textColor":  "#0f172a",
+        "borderColor":  "#334155",
+        "createdAt":  "2026-11-21T21:47:39.3594228+07:00"
+    },
+    {
+        "id":  "png_strip3_urban_pop",
+        "name":  "Neon Pop Sketch",
+        "category":  "Artistic \u0026 Expressive",
+        "layoutId":  "strip-3",
+        "overlayUrl":  "/storage/templates/png_strip3_urban_pop.png",
+        "bgColor":  "#0f172a",
+        "textColor":  "#f8fafc",
+        "borderColor":  "#38bdf8",
+        "createdAt":  "2026-11-21T21:47:39.3956681+07:00"
+    },
+    {
+        "id":  "png_strip3_crimson_gala",
+        "name":  "Crimson Velvet Gold",
+        "category":  "Wedding \u0026 Elegant",
+        "layoutId":  "strip-3",
+        "overlayUrl":  "/storage/templates/png_strip3_crimson_gala.png",
+        "bgColor":  "#450a0a",
+        "textColor":  "#fde68a",
+        "borderColor":  "#fbbf24",
+        "createdAt":  "2026-11-21T21:47:39.4336639+07:00"
+    },
+    {
+        "id":  "png_strip3_botanical_sage",
+        "name":  "Botanical Garden Sage",
+        "category":  "Korean Aesthetic",
+        "layoutId":  "strip-3",
+        "overlayUrl":  "/storage/templates/png_strip3_botanical_sage.png",
+        "bgColor":  "#ecfdf5",
+        "textColor":  "#064e3b",
+        "borderColor":  "#059669",
+        "createdAt":  "2026-11-21T21:47:39.4766622+07:00"
+    }
+]

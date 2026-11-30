@@ -1,0 +1,15 @@
+{
+  "sessionId": "PB-MWKND98B",
+  "dateFolder": "2026-11-17",
+  "createdAt": "2026-11-17T12:06:58.060Z",
+  "templateId": "analog-film",
+  "templateName": "35mm Analog Film Strip",
+  "layoutId": "strip-3",
+  "copiesPrinted": 1,
+  "finalImageUrl": "/storage/sessions/2026-11-17/PB-MWKND98B/PB-MWKND98B_FINAL.png",
+  "poses": [
+    "/storage/sessions/2026-11-17/PB-MWKND98B/pose_1.jpg",
+    "/storage/sessions/2026-11-17/PB-MWKND98B/pose_2.jpg",
+    "/storage/sessions/2026-11-17/PB-MWKND98B/pose_3.jpg"
+  ]
+}

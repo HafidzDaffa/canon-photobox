@@ -1,0 +1,752 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Photobox Studio</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <!-- TOP STUDIO HEADER -->
+  <header class="topbar">
+    <div class="brand-wrap" id="brandSecretTrigger" title="Klik 5x untuk membuka Panel Admin">
+      <div class="brand-logo">PB</div>
+      <div>
+        <div class="brand-title" id="topStudioName">PHOTOBOX STUDIO</div>
+        <div class="brand-sub">Photostrip 5×15 cm (2×6") on 4R Print System • 6 Foto Berbeda</div>
+      </div>
+    </div>
+
+    <div class="step-pills">
+      <div class="step-pill active" data-step="home">1. Mulai</div>
+      <div class="step-pill" data-step="templates">2. Bingkai</div>
+      <div class="step-pill" data-step="capture">3. Pemotretan (6 Menit)</div>
+      <div class="step-pill" data-step="editor">4. Edit Warna &amp; Bingkai</div>
+      <div class="step-pill" data-step="finish">5. Cetak 4R</div>
+    </div>
+
+    <div class="topbar-right">
+      <div class="status-pill">
+        <span class="status-dot" id="camStatusDot"></span>
+        <span id="camStatusText">Mengecek Kamera...</span>
+      </div>
+      <button class="btn btn-secondary btn-sm" id="btnOpenAdmin">Pengaturan Admin</button>
+    </div>
+  </header>
+
+  <!-- MAIN APPLICATION STAGE -->
+  <main class="main-stage">
+
+    <!-- ===============================================================
+         SCREEN 1: HOME / ATTRACT SCREEN
+         =============================================================== -->
+    <section class="screen active" id="screen-home">
+      <div class="hero-container">
+        <div class="hero-badge">
+          <span>Sesi Foto 6 Menit</span>
+          <span>•</span>
+          <span>2 Strip (5×15 cm) = 6 Foto Berbeda</span>
+          <span>•</span>
+          <span id="homeDefaultPrintBadge">Bebas Retake</span>
+        </div>
+        <h1 class="hero-title" id="heroStudioName">PHOTOBOX STUDIO</h1>
+        <p class="hero-subtitle" id="heroSubtitle">
+          Nikmati sesi foto selama 6 menit tanpa batas foto ulang (retake). Dapatkan 2 lembar Photostrip (5×15 cm / 2×6 inci) dengan 6 foto berbeda yang dicetak tajam pada kertas 4R!
+        </p>
+
+        <div class="hero-features">
+          <div class="hero-feature-card">
+            <span class="hero-feature-num">Langkah 01</span>
+            <h4>2 Photostrip (5×15 cm) • 6 Foto</h4>
+            <p>1 kertas 4R menghasilkan 2 lembar Photostrip (masing-masing 5×15 cm isi 3 foto) dengan 6 pose berbeda.</p>
+          </div>
+          <div class="hero-feature-card">
+            <span class="hero-feature-num">Langkah 02</span>
+            <h4>Waktu 6 Menit &amp; Preview Besar</h4>
+            <p>Setiap jepretan langsung tampil besar di layar. Bebas retake berkali-kali jika belum cocok selama waktu 6 menit.</p>
+          </div>
+          <div class="hero-feature-card">
+            <span class="hero-feature-num">Langkah 03</span>
+            <h4>Edit Grayscale, Warna &amp; Stiker</h4>
+            <p>Ubah foto menjadi Hitam Putih (Grayscale), Vintage, Warm, Cool, atur kecerahan, lalu cetak instan.</p>
+          </div>
+        </div>
+
+        <button class="btn btn-primary btn-xl" id="btnStartPhotobox">
+          Mulai Sesi Foto (6 Menit)
+        </button>
+      </div>
+    </section>
+
+    <!-- ===============================================================
+         SCREEN 2: PILIH LAYOUT & TEMPLATE BINGKAI
+         =============================================================== -->
+    <section class="screen" id="screen-templates">
+      <div class="section-header">
+        <div>
+          <h2>Pilih Mode Photostrip (5×15 cm pada Kertas 4R) &amp; Desain Bingkai</h2>
+          <p style="margin:4px 0 0;color:var(--text-muted);font-size:13.5px;">
+            Kertas 4R (10×15 cm) dibagi menjadi <strong>2 Kertas Photostrip (5×15 cm / 2×6 inci)</strong>. Setiap 1 strip berisi 3 foto (Total 6 foto berbeda).
+          </p>
+        </div>
+        <div style="display:flex;gap:10px;">
+          <button class="btn btn-secondary" id="btnReloadTemplates" type="button">🔄 Muat Ulang Bingkai</button>
+          <button class="btn btn-secondary" id="btnBackToHome">Kembali</button>
+          <button class="btn btn-primary" id="btnConfirmTemplate">Mulai Pemotretan (6 Menit)</button>
+        </div>
+      </div>
+
+      <div class="layout-tabs" id="layoutTabs" style="margin-bottom:10px;"></div>
+      <div class="category-filter-bar" id="categoryFilterTabs" style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap;"></div>
+      <div class="templates-grid" id="templatesGrid"></div>
+    </section>
+
+    <!-- ===============================================================
+         SCREEN 3: SESI PEMOTRETAN (6 MENIT, PREVIEW BESAR & UNLIMITED RETAKE)
+         =============================================================== -->
+    <section class="screen" id="screen-capture">
+      <div class="section-header">
+        <div>
+          <h2>Sesi Pemotretan — 2 Strip (6 Foto Berbeda)</h2>
+          <p style="margin:3px 0 0;color:var(--text-muted);font-size:13px;" id="captureTemplateLabel">
+            Photostrip 5×15 cm (2×6 inci) • Kertas 4R
+          </p>
+        </div>
+
+        <!-- Timer Sesi 6 Menit (Mode Jepret Manual Saja dengan Countdown 5 Detik) -->
+        <div style="display:flex;align-items:center;gap:14px;">
+          <div class="session-timer-pill" id="sessionTimerBadge" title="Sisa waktu sesi pemotretan (Bebas foto ulang selama waktu masih ada)">
+            <span>⏱️ Sisa Waktu:</span>
+            <strong id="sessionTimerValue">06:00</strong>
+          </div>
+
+          <div class="capture-mode-switch" style="display:none;">
+            <button class="capture-mode-btn" id="btnModeAuto" type="button">Jepret Otomatis</button>
+            <button class="capture-mode-btn active" id="btnModeManual" type="button">Jepret Manual</button>
+          </div>
+        </div>
+
+        <div style="display:flex;gap:10px;">
+          <button class="btn btn-secondary" id="btnBackToTemplates">Ganti Bingkai</button>
+          <button class="btn btn-primary" id="btnProceedToEditor" style="display:none;">
+            Selesai Foto &amp; Lanjut Edit ➡️
+          </button>
+        </div>
+      </div>
+
+      <div class="capture-workspace">
+        <!-- Big Viewfinder Area + Large Per-Shot Photo Review Overlay -->
+        <div class="viewfinder-box" id="viewfinderBox">
+          <video id="liveVideo" autoplay playsinline muted style="display:none;"></video>
+          <img id="liveImageStream" alt="LiveView Kamera" style="display:none;" />
+          <canvas id="simCanvas"></canvas>
+
+          <div class="flash-layer" id="flashLayer"></div>
+
+          <!-- Live Viewfinder HUD -->
+          <div class="viewfinder-overlay" id="liveViewfinderHud">
+            <div class="vf-top-bar">
+              <div class="vf-badge" id="vfCameraModeBadge">Kamera Studio</div>
+              <div class="vf-badge vf-badge-target" id="vfPoseCounterBadge">Siap Memotret Foto 1 dari 6</div>
+            </div>
+
+            <div class="countdown-bubble" id="countdownBubble">5</div>
+
+            <div class="vf-bottom-controls">
+              <!-- Kontrol Otomatis Disembunyikan (Hanya Pakai Take Manual) -->
+              <div id="controlsAutoWrap" style="display:none;">
+                <button class="btn btn-primary btn-xl" id="btnStartCaptureSeq">Mulai Jepret Otomatis</button>
+                <button class="btn btn-secondary" id="btnQuickManualShot">Jepret Manual</button>
+              </div>
+
+              <!-- Kontrol Take Manual (Countdown 5 Detik) -->
+              <div id="controlsManualWrap" style="display:flex;gap:12px;align-items:center;">
+                <button class="btn btn-primary btn-xl" id="btnManualShutter">
+                  📸 Ambil Foto Sekarang (5 Detik / Spasi)
+                </button>
+                <select class="form-select" id="selManualTimerSec" style="display:none;">
+                  <option value="5" selected>5 Detik</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- LARGE FULL-SCREEN PHOTO REVIEW OVERLAY (Tampil Besar Setiap Selesai Jepret) -->
+          <div class="shot-review-overlay" id="shotReviewOverlay" style="display:none;">
+            <img id="shotReviewImage" alt="Hasil Jepretan Besar" />
+            <div class="shot-review-hud">
+              <div class="shot-review-top">
+                <div class="shot-review-badge" id="shotReviewTitleBadge">
+                  Hasil Jepretan — Foto 1 (Kertas Strip 1)
+                </div>
+                <div class="shot-review-sub">
+                  Periksa hasil foto Anda dengan jelas. Jika belum cocok, klik <strong>Foto Ulang (Retake)</strong>!
+                </div>
+              </div>
+
+              <div class="shot-review-actions">
+                <button class="btn btn-danger btn-xl" id="btnReviewRetakeNow" type="button" style="background:#dc2626;color:#fff;border:none;box-shadow:0 10px 25px rgba(220,38,38,0.4);">
+                  🔄 Tidak Cocok — Foto Ulang (Retake)
+                </button>
+                <button class="btn btn-success btn-xl" id="btnReviewAcceptNext" type="button" style="box-shadow:0 10px 25px rgba(20,184,166,0.4);">
+                  ✅ Cocok — Simpan &amp; Lanjut
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Pose Slots Sidebar (6 Foto dibagi menjadi Kertas Strip 1 & Kertas Strip 2) -->
+        <div class="poses-sidebar">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <h3 style="margin:0;font-size:15px;font-weight:800;">6 Foto (2 Strip @ 3 Foto)</h3>
+            <span style="font-size:11.5px;color:#5eead4;font-weight:700;" id="retakeCounterInfo">Bebas Retake (6 Menit)</span>
+          </div>
+          <div style="font-size:11.5px;color:var(--text-muted);margin-top:-6px;">
+            Klik foto mana saja di bawah untuk melihat ukuran besar &amp; foto ulang.
+          </div>
+          <div class="pose-slots-list" id="poseSlotsList"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===============================================================
+         SCREEN 4: PHOTO EDITOR (GRAYSCALE, WARNA, BINGKAI & CETAK 4R)
+         =============================================================== -->
+    <section class="screen" id="screen-editor">
+      <div class="section-header">
+        <div>
+          <h2>Edit Warna Foto (Grayscale / Filter) &amp; Kustomisasi 2 Photostrip (Kertas 4R)</h2>
+          <p style="margin:3px 0 0;color:var(--text-muted);font-size:13.5px;">
+            Pratinjau di bawah adalah <strong>1 Lembar Kertas 4R (10×15 cm)</strong> yang berisi <strong>2 Kertas Photostrip (5×15 cm) dengan 6 Foto Berbeda</strong>.
+          </p>
+        </div>
+        <div style="display:none;gap:10px;">
+          <button class="btn btn-secondary" id="btnBackToCapture" style="display:none;">⬅️ Kembali ke Kamera</button>
+          <button class="btn btn-secondary" id="btnSaveOnly" style="display:none;">Simpan Tanpa Cetak</button>
+        </div>
+      </div>
+
+      <div class="editor-workspace">
+        <!-- Left: High-Res 300 DPI Live 4R Dual-Strip Preview -->
+        <div class="preview-stage">
+          <div style="font-size:12px;color:var(--text-muted);margin-bottom:8px;text-align:center;">
+            <strong>Kertas 4R (10×15 cm)</strong> = Strip 1 Kiri (5×15 cm: Foto 1–3) + Strip 2 Kanan (5×15 cm: Foto 4–6)
+          </div>
+          <canvas id="compositeCanvas" style="cursor:grab;"></canvas>
+
+          <!-- Interactive Canvas Action Bar -->
+          <div class="canvas-interactive-bar">
+            <button class="btn btn-secondary btn-sm" id="btnSwapPoses" type="button" title="Putar/Tukar urutan keenam foto di dalam strip">
+              ⇄ Tukar Urutan Foto
+            </button>
+            <div id="activeStickerToolbar" style="display:none;gap:6px;align-items:center;">
+              <button class="btn btn-secondary btn-sm" id="btnStickerScaleUp" type="button">➕ Besar</button>
+              <button class="btn btn-secondary btn-sm" id="btnStickerScaleDown" type="button">➖ Kecil</button>
+              <button class="btn btn-secondary btn-sm" id="btnStickerRotate" type="button">↻ Putar</button>
+              <button class="btn btn-danger btn-sm" id="btnStickerDelete" type="button">🗑 Hapus</button>
+            </div>
+            <button class="btn btn-secondary btn-sm" id="btnClearAllStickers" type="button" style="display:none;">
+              Bersihkan Stiker
+            </button>
+          </div>
+        </div>
+
+        <!-- Right: Editing Controls & Print Bar -->
+        <div class="editor-controls-panel">
+
+          <!-- 1. Print Bar (Jumlah Lembar Kertas 4R yang Di-print) -->
+          <div class="print-box-bar">
+            <div>
+              <div style="font-weight:800;font-size:15px;color:var(--text-main);">Cetak Kertas 4R (2 Strip 5×15 cm / Lembar)</div>
+              <div style="font-size:12.5px;color:var(--text-muted);margin-top:2px;" id="printRuleNote">
+                1 Lembar 4R menghasilkan 2 Kertas Photostrip (5×15 cm) dengan 6 foto berbeda
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:16px;">
+              <div class="copy-counter">
+                <button class="copy-btn" id="btnCopyMinus">−</button>
+                <span class="copy-val" id="printCopiesVal">1</span>
+                <button class="copy-btn" id="btnCopyPlus">+</button>
+              </div>
+              <button class="btn btn-primary" id="btnPrintNow" style="padding:13px 26px;font-size:15px;">
+                🖨️ Cetak Foto Sekarang
+              </button>
+            </div>
+          </div>
+
+          <!-- 2. Pilihan Mode Warna & Grayscale (Hitam Putih / Warna / Vintage / Beauty) -->
+          <div class="control-group">
+            <div class="control-group-title">
+              <span>🎨 Pilih Efek Warna Foto (Grayscale / Hitam Putih / Warna)</span>
+            </div>
+            <div class="filter-pills" id="filterPillsContainer"></div>
+          </div>
+
+          <!-- 3. Sliders: Grayscale, Kecerahan, Kontras, Saturasi, Kehangatan, Soft Glow, Sepia, Vignette -->
+          <div class="control-group">
+            <div class="control-group-title">
+              <span>☀️ Penyesuaian Detail Foto (Grayscale, Kecerahan &amp; Warna)</span>
+              <button class="btn btn-secondary btn-sm" id="btnResetAdjustments" style="padding:4px 10px;font-size:11.5px;">
+                Reset Foto
+              </button>
+            </div>
+            <div class="sliders-grid">
+              <div class="slider-item">
+                <div class="slider-label">
+                  <span>Grayscale (Hitam Putih %)</span>
+                  <span id="val-grayscale">0</span>
+                </div>
+                <input type="range" id="slider-grayscale" min="0" max="100" value="0" />
+              </div>
+
+              <div class="slider-item">
+                <div class="slider-label">
+                  <span>Kecerahan (Brightness)</span>
+                  <span id="val-brightness">0</span>
+                </div>
+                <input type="range" id="slider-brightness" min="-50" max="50" value="0" />
+              </div>
+
+              <div class="slider-item">
+                <div class="slider-label">
+                  <span>Kontras (Contrast)</span>
+                  <span id="val-contrast">0</span>
+                </div>
+                <input type="range" id="slider-contrast" min="-50" max="50" value="0" />
+              </div>
+
+              <div class="slider-item">
+                <div class="slider-label">
+                  <span>Ketajaman Warna (Saturation)</span>
+                  <span id="val-saturation">0</span>
+                </div>
+                <input type="range" id="slider-saturation" min="-50" max="50" value="0" />
+              </div>
+
+              <div class="slider-item">
+                <div class="slider-label">
+                  <span>Kehangatan (Warmth)</span>
+                  <span id="val-warmth">0</span>
+                </div>
+                <input type="range" id="slider-warmth" min="-50" max="50" value="0" />
+              </div>
+
+              <div class="slider-item">
+                <div class="slider-label">
+                  <span>Efek Sepia / Klasik (%)</span>
+                  <span id="val-sepia">0</span>
+                </div>
+                <input type="range" id="slider-sepia" min="0" max="100" value="0" />
+              </div>
+
+              <div class="slider-item">
+                <div class="slider-label">
+                  <span>Kelembutan Kulit (Soft Glow)</span>
+                  <span id="val-softGlow">0</span>
+                </div>
+                <input type="range" id="slider-softGlow" min="0" max="100" value="0" />
+              </div>
+
+              <div class="slider-item">
+                <div class="slider-label">
+                  <span>Vignette Tepi</span>
+                  <span id="val-vignette">0</span>
+                </div>
+                <input type="range" id="slider-vignette" min="0" max="100" value="0" />
+              </div>
+            </div>
+          </div>
+
+          <!-- 4. Ganti Desain Bingkai & Kustomisasi Bingkai Interaktif -->
+          <div class="control-group">
+            <div class="control-group-title">
+              <span>🖼️ Desain &amp; Kustomisasi Bingkai Photostrip (5×15 cm)</span>
+              <button class="btn btn-secondary btn-sm" id="btnResetFrameCustom" style="padding:4px 10px;font-size:11.5px;">
+                Reset Bingkai
+              </button>
+            </div>
+            <div class="mini-frame-pills" id="editorFramePills" style="max-height:115px;overflow-y:auto;padding-bottom:6px;margin-bottom:14px;"></div>
+
+            <!-- Warna Latar Bingkai & Sudut Foto -->
+            <div class="form-grid" style="align-items:center;margin-bottom:12px;">
+              <div class="form-field">
+                <label>Warna Latar Bingkai (Klik untuk Ubah):</label>
+                <div class="color-swatch-row" id="frameColorSwatches">
+                  <button class="color-swatch active" data-color="" title="Ikuti Tema Asli" style="background:conic-gradient(#f97316,#14b8a6,#f59e0b,#3b82f6);"></button>
+                  <button class="color-swatch" data-color="#ffffff" title="Putih Studio" style="background:#ffffff;"></button>
+                  <button class="color-swatch" data-color="#0f172a" title="Hitam Midnight" style="background:#0f172a;"></button>
+                  <button class="color-swatch" data-color="#f8f5f0" title="Krem Hangat" style="background:#f8f5f0;"></button>
+                  <button class="color-swatch" data-color="#fce7f3" title="Pink Pastel" style="background:#fce7f3;"></button>
+                  <button class="color-swatch" data-color="#ecfdf5" title="Hijau Sage" style="background:#ecfdf5;"></button>
+                  <button class="color-swatch" data-color="#e0f2fe" title="Biru Langit" style="background:#e0f2fe;"></button>
+                  <button class="color-swatch" data-color="#fef3c7" title="Kuning Butter" style="background:#fef3c7;"></button>
+                  <button class="color-swatch" data-color="#450a0a" title="Merah Maroon" style="background:#450a0a;"></button>
+                  <input type="color" id="inputCustomFrameColor" value="#ffffff" title="Pilih Warna Bebas" style="width:28px;height:28px;border:none;padding:0;background:transparent;cursor:pointer;" />
+                </div>
+              </div>
+
+              <div class="form-field">
+                <div class="slider-label">
+                  <span>Kelengkungan Sudut Foto</span>
+                  <span id="val-cornerRadius">Default</span>
+                </div>
+                <input type="range" id="slider-cornerRadius" min="0" max="48" value="6" />
+              </div>
+            </div>
+
+            <!-- Gaya Dekorasi Footer Bingkai -->
+            <div class="form-field">
+              <label>Gaya Dekorasi Bawah Bingkai:</label>
+              <div class="filter-pills" id="footerStylePills">
+                <button class="pill-btn active" data-fstyle="auto" type="button">Sesuai Tema</button>
+                <button class="pill-btn" data-fstyle="music-player" type="button">🎵 Music Player</button>
+                <button class="pill-btn" data-fstyle="barcode-ticket" type="button">🎟️ Barcode Ticket</button>
+                <button class="pill-btn" data-fstyle="classic" type="button">✨ Teks Klasik</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 5. Stiker & Label Drag-and-Drop Interaktif -->
+          <div class="control-group">
+            <div class="control-group-title">
+              <span>✨ Stiker &amp; Label Interaktif (Klik Tambah, Geser di Bingkai)</span>
+            </div>
+            <div class="sticker-pills" id="interactiveStickerPalette" style="margin-bottom:12px;"></div>
+
+            <div style="font-size:12px;color:var(--text-muted);margin-bottom:6px;font-weight:600;">
+              Paket Dekorasi Sudut Otomatis:
+            </div>
+            <div class="sticker-pills" id="stickerPillsContainer" style="margin-bottom:14px;"></div>
+
+            <div class="form-grid" style="align-items:center;">
+              <div class="form-field">
+                <label>Teks / Judul Lagu / Nama Acara pada Bingkai:</label>
+                <input type="text" class="form-input" id="inputCustomCaption" maxlength="45" placeholder="Tulis teks acara..." />
+              </div>
+              <div class="form-field" style="flex-direction:row;align-items:center;gap:10px;padding-top:18px;">
+                <input type="checkbox" id="chkShowDate" checked style="width:18px;height:18px;" />
+                <label for="chkShowDate" style="cursor:pointer;">Tampilkan Tanggal &amp; Watermark</label>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- ===============================================================
+         SCREEN 5: SELESAI & QR UNDUH
+         =============================================================== -->
+    <section class="screen" id="screen-finish">
+      <div class="finish-card">
+        <div style="text-align:center;">
+          <img id="finishPreviewImg" class="finish-preview-img" alt="Hasil Cetak" />
+        </div>
+
+        <div>
+          <div class="hero-badge" style="margin-bottom:10px;">Sesi Selesai &amp; Tersimpan</div>
+          <h2 style="margin:0 0 8px;font-size:28px;">Terima Kasih!</h2>
+          <p style="margin:0 0 18px;color:var(--text-muted);font-size:15px;" id="finishPrintStatus">
+            Sedang mencetak foto Anda...
+          </p>
+
+          <div class="info-box">
+            <div><strong>ID Sesi:</strong> <span id="finishSessionId">-</span></div>
+            <div><strong>Format Cetak:</strong> Kertas 4R (2 Photostrip 5×15 cm • 6 Foto Berbeda)</div>
+            <div style="margin-top:4px;color:var(--text-muted);word-break:break-all;">
+              <strong>Lokasi Simpan PC:</strong> <span id="finishSavedPath">-</span>
+            </div>
+          </div>
+
+          <!-- QR Code Section -->
+          <div id="qrDownloadSection" style="display:flex;align-items:center;gap:18px;background:var(--bg-main);padding:16px;border-radius:14px;border:1px solid var(--border-subtle);margin-bottom:24px;">
+            <canvas id="qrCanvas" style="border-radius:8px;background:#fff;padding:6px;border:1px solid var(--border-subtle);"></canvas>
+            <div>
+              <h4 style="margin:0 0 6px;font-size:15px;">Unduh Softcopy ke HP</h4>
+              <p style="margin:0 0 6px;font-size:12.5px;color:var(--text-muted);">
+                Hubungkan HP ke Wi-Fi yang sama dengan komputer ini, lalu pindai kode QR di samping.
+              </p>
+              <code id="qrUrlText" style="font-size:11.5px;color:var(--primary);font-weight:600;">http://localhost:3030</code>
+            </div>
+          </div>
+
+          <div style="display:flex;gap:12px;flex-wrap:wrap;">
+            <button class="btn btn-primary btn-xl" id="btnNewSessionFromFinish">
+              Sesi Pelanggan Berikutnya
+            </button>
+            <a id="btnDirectDownload" class="btn btn-secondary" href="#" download="photobox_4R_2strip.png" style="text-decoration:none;">
+              Unduh File PNG (4R)
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ===============================================================
+       MODAL KONFIRMASI CETAK ("APAKAH ANDA YAKIN INGIN MENCETAK?")
+       =============================================================== -->
+  <div class="modal-backdrop" id="printConfirmModalBackdrop">
+    <div class="confirm-print-modal">
+      <div class="confirm-print-badge">Konfirmasi Cetak Kertas 4R</div>
+      <h3 style="margin:6px 0 8px;font-size:22px;font-weight:800;">
+        Apakah Anda yakin ingin mencetak foto ini?
+      </h3>
+      <p style="margin:0 0 18px;font-size:13.5px;color:var(--text-muted);" id="confirmPrintSummaryText">
+        1 Lembar Kertas 4R menghasilkan <strong>2 Kertas Photostrip (5×15 cm / 2×6 inci)</strong> berisi 6 foto Anda.
+      </p>
+
+      <div class="confirm-print-preview-wrap">
+        <img id="confirmPrintPreviewImg" alt="Preview Cetak" />
+      </div>
+
+      <div class="info-box" style="text-align:left;margin-bottom:22px;">
+        <div style="display:flex;justify-content:space-between;margin-bottom:4px;">
+          <span>Jumlah Kertas 4R Dicetak:</span>
+          <strong style="color:#fbbf24;" id="confirmPrintCopiesLabel">1 Lembar 4R (2 Strip 5×15 cm)</strong>
+        </div>
+        <div style="display:flex;justify-content:space-between;">
+          <span>Desain Bingkai:</span>
+          <strong id="confirmPrintTemplateLabel">-</strong>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:12px;justify-content:center;">
+        <button class="btn btn-secondary" id="btnCancelPrintConfirm" style="flex:1;padding:13px 18px;">
+          Batal, Edit Kembali
+        </button>
+        <button class="btn btn-primary" id="btnConfirmPrintYes" style="flex:1;padding:13px 18px;">
+          Ya, Cetak Sekarang
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===============================================================
+       MODAL PANEL ADMIN (PENGATURAN CETAK, KAMERA, TIMER 6 MENIT, TEMPLATE)
+       =============================================================== -->
+  <div class="modal-backdrop" id="adminModalBackdrop">
+    <div class="admin-modal">
+      <div class="admin-header">
+        <div>
+          <h3 style="margin:0;font-size:18px;">Panel Admin — Photobox Studio</h3>
+          <span style="font-size:12px;color:var(--text-muted);">Shortcut buka cepat: Ctrl + Shift + A atau Klik 5x Logo Kiri Atas</span>
+        </div>
+        <button class="btn btn-secondary btn-sm" id="btnCloseAdmin">Tutup</button>
+      </div>
+
+      <div class="admin-tabs">
+        <button class="admin-tab active" data-target="admTabPrint">Pengaturan Cetak 4R &amp; Printer</button>
+        <button class="admin-tab" data-target="admTabCamera">Kamera &amp; Waktu Sesi (6 Menit)</button>
+        <button class="admin-tab" data-target="admTabTemplates">Template Bingkai PNG</button>
+        <button class="admin-tab" data-target="admTabHistory">Riwayat &amp; Cetak Ulang</button>
+      </div>
+
+      <div class="admin-body">
+        <!-- TAB 1: PENGATURAN JUMLAH PRINT & PRINTER -->
+        <div class="admin-tab-pane active" id="admTabPrint">
+          <h4 class="admin-section-title">Pengaturan Jumlah Cetak Kertas 4R (1 Kertas 4R = 2 Photostrip 5×15 cm)</h4>
+          <div class="form-grid" style="margin-bottom:22px;">
+            <div class="form-field">
+              <label>Jumlah Kertas 4R yang Di-print per Sesi (Default):</label>
+              <input type="number" class="form-input" id="admDefaultPrintCount" min="1" max="20" value="1" />
+              <small style="color:var(--text-muted);">1 lembar 4R sudah berisi 2 strip (5×15 cm) dengan 6 foto berbeda.</small>
+            </div>
+
+            <div class="form-field">
+              <label>Batas Maksimal Print Kertas 4R per Sesi:</label>
+              <input type="number" class="form-input" id="admMaxPrintCount" min="1" max="20" value="6" />
+            </div>
+
+            <div class="form-field" style="flex-direction:row;align-items:center;gap:10px;">
+              <input type="checkbox" id="admAllowUserChangePrint" checked style="width:18px;height:18px;" />
+              <label for="admAllowUserChangePrint" style="cursor:pointer;">
+                Izinkan pelanggan menambah/mengurangi jumlah print di layar editor
+              </label>
+            </div>
+
+            <div class="form-field" style="flex-direction:row;align-items:center;gap:10px;">
+              <input type="checkbox" id="admSilentPrint" checked style="width:18px;height:18px;" />
+              <label for="admSilentPrint" style="cursor:pointer;">
+                Cetak Otomatis (Silent Print Windows tanpa kotak dialog browser)
+              </label>
+            </div>
+          </div>
+
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+            <h4 class="admin-section-title" style="margin:0;">Perangkat Printer &amp; Ukuran Kertas (4R Standar)</h4>
+            <button class="btn btn-secondary btn-sm" id="btnTestPrinter" type="button">Tes Cetak Printer (1 Lembar)</button>
+          </div>
+          <div class="form-grid" style="margin-bottom:22px;">
+            <div class="form-field">
+              <label>Pilih Printer Windows:</label>
+              <select class="form-select" id="admSelectedPrinter">
+                <option value="Default">Default Printer Windows</option>
+              </select>
+            </div>
+
+            <div class="form-field">
+              <label>Ukuran Kertas Cetak:</label>
+              <select class="form-select" id="admPaperSize">
+                <option value="4R">Kertas 4R (10×15 cm / 4×6 Inci) — 2 Strip Photostrip (5×15 cm)</option>
+              </select>
+            </div>
+
+            <div class="form-field" style="flex-direction:row;align-items:center;gap:10px;grid-column:span 2;display:none;">
+              <input type="checkbox" id="admDuplicateStrip" checked style="width:18px;height:18px;" />
+              <label for="admDuplicateStrip">Cetak 2 Strip 5x15cm di Kertas 4R</label>
+            </div>
+          </div>
+
+          <h4 class="admin-section-title">Identitas Studio &amp; PIN Admin</h4>
+          <div class="form-grid">
+            <div class="form-field">
+              <label>Nama Studio / Judul Atas Bingkai:</label>
+              <input type="text" class="form-input" id="admStudioName" />
+            </div>
+            <div class="form-field">
+              <label>Sub-judul / Pesan Default Acara:</label>
+              <input type="text" class="form-input" id="admEventSubtitle" />
+            </div>
+            <div class="form-field">
+              <label>Watermark Bawah Bingkai:</label>
+              <input type="text" class="form-input" id="admFooterWatermark" />
+            </div>
+            <div class="form-field">
+              <label>PIN Rahasia Admin (Default: 1234):</label>
+              <input type="text" class="form-input" id="admPin" />
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: PENGATURAN KAMERA & WAKTU SESI 6 MENIT -->
+        <div class="admin-tab-pane" id="admTabCamera">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+            <h4 class="admin-section-title" style="margin:0;">Status Koneksi Kamera</h4>
+            <div style="display:flex;gap:10px;">
+              <button class="btn btn-secondary btn-sm" id="btnRefreshHardware">Cek Ulang USB &amp; Printer</button>
+              <button class="btn btn-primary btn-sm" id="btnTestCanonShutter">Tes Jepret Kamera</button>
+            </div>
+          </div>
+
+          <div id="admCanonDiagnosticBox" class="info-box" style="line-height:1.7;">
+            Mengecek status kamera...
+          </div>
+
+          <div class="form-grid">
+            <div class="form-field">
+              <label>Durasi Waktu Sesi Foto (Menit — Bebas Retake Selama Waktu Ada):</label>
+              <input type="number" class="form-input" id="admSessionDurationMinutes" min="1" max="30" value="6" />
+              <small style="color:var(--text-muted);">Default: 6 Menit. Tidak ada batas maksimal jepretan selama waktu belum habis.</small>
+            </div>
+
+            <div class="form-field">
+              <label>Durasi Hitung Mundur Tiap Jepretan (Detik):</label>
+              <input type="number" class="form-input" id="admCountdown" min="1" max="15" value="5" />
+            </div>
+
+            <div class="form-field">
+              <label>Mode Integrasi Kamera:</label>
+              <select class="form-select" id="admCameraMode">
+                <option value="hybrid">Hybrid (LiveView Webcam Utility + Jepret Shutter digiCamControl)</option>
+                <option value="digicam">Full Tethered digiCamControl (LiveView + Shutter via USB HTTP/CLI)</option>
+                <option value="webcam">Webcam Utility / USB Capture Card Stream</option>
+                <option value="simulation">Mode Simulasi Studio (Tanpa Kamera Fisik)</option>
+              </select>
+            </div>
+
+            <div class="form-field">
+              <label>Perangkat Video LiveView (USB / Capture Card):</label>
+              <select class="form-select" id="admVideoDevice">
+                <option value="">Otomatis</option>
+              </select>
+            </div>
+
+            <div class="form-field">
+              <label>Alamat Local WebServer digiCamControl:</label>
+              <input type="text" class="form-input" id="admDigicamHost" value="http://127.0.0.1:5513" />
+            </div>
+
+            <div class="form-field">
+              <label>Durasi Tampil Preview Foto Besar Otomatis (Detik):</label>
+              <input type="number" class="form-input" id="admDelayBetween" min="1000" max="15000" step="500" value="4000" />
+            </div>
+
+            <div class="form-field" style="flex-direction:row;align-items:center;gap:10px;">
+              <input type="checkbox" id="admMirrorLive" checked style="width:18px;height:18px;" />
+              <label for="admMirrorLive">Efek Cermin (Mirror) pada Layar Live View</label>
+            </div>
+
+            <div class="form-field" style="flex-direction:row;align-items:center;gap:10px;">
+              <input type="checkbox" id="admAllowRetake" checked style="width:18px;height:18px;" />
+              <label for="admAllowRetake">Izinkan Foto Ulang (Retake Tanpa Batas Selama Waktu Sesi)</label>
+            </div>
+
+            <div class="form-field" style="flex-direction:row;align-items:center;gap:10px;">
+              <input type="checkbox" id="admEnableQr" checked style="width:18px;height:18px;" />
+              <label for="admEnableQr">Tampilkan QR Code Unduh Softcopy via Wi-Fi Lokal</label>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 3: UPLOAD TEMPLATE BINGKAI PNG -->
+        <div class="admin-tab-pane" id="admTabTemplates">
+          <h4 class="admin-section-title">Tambah Bingkai Photostrip 5×15 cm Kustom (File PNG Transparan)</h4>
+          <p style="font-size:13px;color:var(--text-muted);margin-top:0;">
+            Unggah desain bingkai Photostrip <strong>5×15 cm (2×6 inci = <code>600 × 1800 px</code> @ 300 DPI)</strong> dengan 3 lubang foto transparan (`.PNG`). Saat dicetak ke kertas 4R, sistem otomatis menyusun 2 strip berdampingan (6 foto berbeda).
+          </p>
+
+          <div class="form-grid info-box" style="margin-bottom:20px;">
+            <div class="form-field">
+              <label>Nama Desain Bingkai:</label>
+              <input type="text" class="form-input" id="admNewTplName" placeholder="Contoh: Wedding Rina & Budi" />
+            </div>
+            <div class="form-field">
+              <label>Format Ukuran Strip:</label>
+              <select class="form-select" id="admNewTplLayout">
+                <option value="strip-3">Photostrip 5×15 cm / 2×6" (3 Foto per Strip • 600×1800 px)</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label>Pilih File PNG Transparan (600×1800 px):</label>
+              <input type="file" class="form-input" id="admNewTplFile" accept="image/png" />
+            </div>
+            <div class="form-field" style="justify-content:flex-end;">
+              <button class="btn btn-primary" id="btnUploadCustomTpl">Unggah Bingkai PNG</button>
+            </div>
+          </div>
+
+          <h4 class="admin-section-title">Daftar Bingkai Photostrip PNG yang Tersedia</h4>
+          <div id="admCustomTemplatesList"></div>
+        </div>
+
+        <!-- TAB 4: RIWAYAT FOTO & CETAK ULANG -->
+        <div class="admin-tab-pane" id="admTabHistory">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+            <h4 class="admin-section-title" style="margin:0;">Riwayat Sesi Foto Tersimpan</h4>
+            <span class="status-pill" id="admStatTodayPrints">0 Lembar Dicetak Hari Ini</span>
+          </div>
+          <div id="admSessionsList"></div>
+        </div>
+      </div>
+
+      <div class="admin-footer">
+        <span style="font-size:12.5px;color:var(--text-muted);">
+          Semua pengaturan tersimpan di <code>storage/config.json</code>
+        </span>
+        <button class="btn btn-primary" id="btnSaveAdmin">Simpan Pengaturan Admin</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- HIDDEN PRINT AREA & TOAST CONTAINER -->
+  <div id="printableArea" style="display:none;"></div>
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script src="/js/templates.js"></script>
+  <script src="/js/qrcode.js"></script>
+  <script src="/js/app.js"></script>
+</body>
+</html>

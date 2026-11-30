@@ -1,0 +1,20 @@
+{
+  "name": "photobox-canon-750d",
+  "version": "1.0.0",
+  "description": "Aplikasi Photobox Studio untuk Kamera Canon EOS 750D dengan Editor Foto, Multi-Template Bingkai, dan Panel Admin Cetak Otomatis",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "kiosk": "node server.js --kiosk"
+  },
+  "keywords": [
+    "photobox",
+    "photobooth",
+    "canon-750d",
+    "digicamcontrol",
+    "windows-kiosk"
+  ],
+  "author": "Photobox Studio",
+  "license": "MIT"
+}
+
