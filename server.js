@@ -644,17 +644,17 @@ const server = http.createServer(async (req, res) => {
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Unduh Foto - ${config.studioName}</title>
   <style>
-    body { margin:0; font-family: system-ui, sans-serif; background:#121417; color:#f3f4f6; display:flex; flex-direction:column; align-items:center; padding:24px; }
-    .card { max-width:440px; width:100%; background:#1f242b; border:1px solid #2e3540; border-radius:18px; padding:22px; text-align:center; box-shadow:0 16px 36px rgba(0,0,0,0.45); }
-    img { max-width:100%; border-radius:8px; margin:16px 0; box-shadow:0 8px 24px rgba(0,0,0,0.35); }
-    .btn { display:inline-block; background:#f97316; color:#fff; text-decoration:none; font-weight:700; padding:13px 26px; border-radius:10px; margin-top:10px; }
+    body { margin:0; font-family: system-ui, sans-serif; background:#f5ede2; color:#2c1d13; display:flex; flex-direction:column; align-items:center; padding:24px; }
+    .card { max-width:440px; width:100%; background:#fbf7f1; border:1px solid #d6c3ad; border-radius:18px; padding:22px; text-align:center; box-shadow:0 16px 36px rgba(44,29,19,0.16); }
+    img { max-width:100%; border-radius:8px; margin:16px 0; box-shadow:0 8px 24px rgba(44,29,19,0.18); }
+    .btn { display:inline-block; background:#6b4226; color:#fbf7f1; text-decoration:none; font-weight:700; padding:13px 26px; border-radius:10px; margin-top:10px; }
     .poses { display:grid; grid-template-columns:repeat(2,1fr); gap:10px; margin-top:16px; }
   </style>
 </head>
 <body>
   <div class="card">
     <h2 style="margin:0 0 4px 0;">${config.studioName}</h2>
-    <p style="margin:0;color:#94a3b8;font-size:14px;">ID Sesi: ${meta.sessionId}</p>
+    <p style="margin:0;color:#7c604c;font-size:14px;">ID Sesi: ${meta.sessionId}</p>
     <img src="${meta.finalImageUrl}" alt="Hasil Photobox" />
     <div>
       <a class="btn" href="${meta.finalImageUrl}" download="${meta.sessionId}.png">Unduh Foto Bingkai</a>

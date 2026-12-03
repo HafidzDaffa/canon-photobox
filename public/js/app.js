@@ -744,15 +744,15 @@
       const h = canvas.height;
 
       const bg = ctx.createRadialGradient(w * 0.5, h * 0.4, 80, w * 0.5, h * 0.5, w * 0.75);
-      bg.addColorStop(0, '#44403c');
-      bg.addColorStop(0.6, '#292524');
-      bg.addColorStop(1, '#1c1917');
+      bg.addColorStop(0, '#5c4230');
+      bg.addColorStop(0.6, '#3b281c');
+      bg.addColorStop(1, '#241710');
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, w, h);
 
       const subjects = [
-        { cx: w * 0.37, cy: h * 0.58, shirt: '#f97316', wave: Math.sin(tick * 1.5) },
-        { cx: w * 0.63, cy: h * 0.58, shirt: '#14b8a6', wave: Math.cos(tick * 1.5) }
+        { cx: w * 0.37, cy: h * 0.58, shirt: '#8a5a36', wave: Math.sin(tick * 1.5) },
+        { cx: w * 0.63, cy: h * 0.58, shirt: '#e6d5c3', wave: Math.cos(tick * 1.5) }
       ];
 
       subjects.forEach((sub, idx) => {
@@ -941,7 +941,7 @@
         card.appendChild(img);
       } else {
         const emptyTxt = document.createElement('span');
-        emptyTxt.style.color = isTarget ? '#fbbf24' : '#64748b';
+        emptyTxt.style.color = isTarget ? '#6b4226' : '#8a705c';
         emptyTxt.style.fontSize = '12.5px';
         emptyTxt.style.fontWeight = '700';
         emptyTxt.textContent = isTarget ? '🎯 Siap Jepret' : 'Belum Foto';
@@ -1684,12 +1684,12 @@
       const hdmiDetected = camStatus.hdmiCaptureDetected || !!browserHdmi;
       const detectedName = browserHdmi?.label || camStatus.cameraName || 'Belum terdeteksi';
       const activeDesc = state.activeStreamInfo.active
-        ? `<span style="color:#10b981;">Streaming Aktif — ${state.activeStreamInfo.label} (${state.activeStreamInfo.width}×${state.activeStreamInfo.height} @ ${state.activeStreamInfo.fps}fps)</span>`
-        : '<span style="color:#94a3b8;">Standby (Aktif otomatis saat masuk layar Pemotretan)</span>';
+        ? `<span style="color:#2f6f4e;font-weight:700;">Streaming Aktif — ${state.activeStreamInfo.label} (${state.activeStreamInfo.width}×${state.activeStreamInfo.height} @ ${state.activeStreamInfo.fps}fps)</span>`
+        : '<span style="color:#7c604c;">Standby (Aktif otomatis saat masuk layar Pemotretan)</span>';
 
       box.innerHTML = `
-        <div><strong>Jalur Koneksi Kamera:</strong> <span style="color:#5eead4;font-weight:700;">⚡ HDMI Capture Card (Tanpa Kabel USB Mini-B • 0ms Shutter Delay)</span></div>
-        <div><strong>Deteksi HDMI Capture Card:</strong> ${hdmiDetected ? `<span style="color:#10b981;font-weight:700;">Terdeteksi (${detectedName})</span>` : '<span style="color:#f59e0b;">Belum terdeteksi — Colokkan HDMI Capture Card ke port USB PC</span>'}</div>
+        <div><strong>Jalur Koneksi Kamera:</strong> <span style="color:#6b4226;font-weight:700;">⚡ HDMI Capture Card (Tanpa Kabel USB Mini-B • 0ms Shutter Delay)</span></div>
+        <div><strong>Deteksi HDMI Capture Card:</strong> ${hdmiDetected ? `<span style="color:#2f6f4e;font-weight:700;">Terdeteksi (${detectedName})</span>` : '<span style="color:#b4691e;font-weight:600;">Belum terdeteksi — Colokkan HDMI Capture Card ke port USB PC</span>'}</div>
         <div><strong>Status Stream LiveView:</strong> ${activeDesc}</div>
         <div style="font-size:12px;color:var(--text-muted);margin-top:4px;">💡 <strong>Tips Canon EOS 750D Clean HDMI:</strong> Hubungkan kabel <em>Mini-HDMI ke HDMI Capture Card</em>, putar kamera ke mode <strong>Movie (🎥) 1080p</strong> atau LiveView, geser lensa ke <strong>MF</strong> (atau matikan kotak AF), tekan tombol <strong>INFO</strong> sampai layar bersih tanpa ikon, dan set <em>Auto Power Off = Disable</em>.</div>
       `;

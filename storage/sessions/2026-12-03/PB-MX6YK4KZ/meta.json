@@ -1,0 +1,18 @@
+{
+  "sessionId": "PB-MX6YK4KZ",
+  "dateFolder": "2026-12-03",
+  "createdAt": "2026-12-03T02:51:10.313Z",
+  "templateId": "png_strip3_kodak_film",
+  "templateName": "Analog Cinema 35mm",
+  "layoutId": "strip-3",
+  "copiesPrinted": 2,
+  "finalImageUrl": "/storage/sessions/2026-12-03/PB-MX6YK4KZ/PB-MX6YK4KZ_FINAL.png",
+  "poses": [
+    "/storage/sessions/2026-12-03/PB-MX6YK4KZ/pose_1.jpg",
+    "/storage/sessions/2026-12-03/PB-MX6YK4KZ/pose_2.jpg",
+    "/storage/sessions/2026-12-03/PB-MX6YK4KZ/pose_3.jpg",
+    "/storage/sessions/2026-12-03/PB-MX6YK4KZ/pose_4.jpg",
+    "/storage/sessions/2026-12-03/PB-MX6YK4KZ/pose_5.jpg",
+    "/storage/sessions/2026-12-03/PB-MX6YK4KZ/pose_6.jpg"
+  ]
+}
