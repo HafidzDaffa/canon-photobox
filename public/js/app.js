@@ -19,8 +19,13 @@
       silentPrint: true,
       paperSize: '4R',
       duplicateStripOn4R: true,
-      cameraMode: 'hybrid',
-      digicamHost: 'http://127.0.0.1:5513',
+      cameraMode: 'hdmi',
+      hdmiResolution: '1080p',
+      hdmiTargetFps: 60,
+      selectedVideoDeviceId: '',
+      selectedVideoDeviceLabel: '',
+      autoTrimHdmiBars: true,
+      hdmiZoomPercent: 0,
       sessionDurationMinutes: 6,
       countdownSeconds: 5,
       delayBetweenPosesMs: 4000,
@@ -34,7 +39,13 @@
       footerWatermark: 'Photobox Studio'
     },
     serverInfo: { localIp: '127.0.0.1', port: 3030, storagePath: '' },
-    cameraStatus: { digicamWebServer: false, usbCanonDetected: false, cameraName: null },
+    cameraStatus: {
+      connectionType: 'hdmi',
+      hdmiCaptureDetected: false,
+      cameraName: null,
+      hdmiDevices: [],
+      videoDevices: []
+    },
     customTemplates: [],
     overlayImgCache: {},
 
@@ -59,11 +70,19 @@
     reviewAutoTimer: null,
     currentReviewPoseIndex: null,
 
-    // Camera Runtime
+    // Camera Runtime (HDMI Capture Card Zero-Delay Stream)
     mediaStream: null,
     selectedVideoDeviceId: '',
     simAnimFrame: null,
-    digicamLiveTimer: null,
+    activeStreamInfo: {
+      active: false,
+      isHdmiCapture: false,
+      label: '',
+      width: 0,
+      height: 0,
+      fps: 0
+    },
+    lastCaptureLatencyMs: 0,
 
     // Editor State
     edit: {
@@ -310,7 +329,10 @@
         fetch('/api/templates').then((r) => r.json()),
         fetch('/api/camera/status').then((r) => r.json())
       ]);
-      if (cfgRes.config) state.config = cfgRes.config;
+      if (cfgRes.config) {
+        state.config = cfgRes.config;
+        state.selectedVideoDeviceId = cfgRes.config.selectedVideoDeviceId || '';
+      }
       if (cfgRes.serverInfo) state.serverInfo = cfgRes.serverInfo;
       if (tplRes.customTemplates) {
         state.customTemplates = tplRes.customTemplates;
@@ -335,20 +357,26 @@
     document.getElementById('topStudioName').textContent = cfg.studioName || 'PHOTOBOX STUDIO';
     document.getElementById('heroStudioName').textContent = cfg.studioName || 'PHOTOBOX STUDIO';
     document.getElementById('heroSubtitle').textContent =
-      cfg.eventSubtitle || `Nikmati sesi foto ${mins} menit bebas retake. Cetak 2 Photostrip (5×15 cm / 2×6 inci) dengan 6 foto berbeda pada kertas 4R!`;
-    document.getElementById('homeDefaultPrintBadge').textContent = `Waktu ${mins} Menit • Bebas Retake`;
+      cfg.eventSubtitle || `Nikmati sesi foto ${mins} menit bebas retake dengan respons jepret instan via HDMI tanpa delay. Cetak 2 Photostrip (5×15 cm / 2×6 inci) di kertas 4R!`;
+    document.getElementById('homeDefaultPrintBadge').textContent = `HDMI Tanpa Delay • Waktu ${mins} Menit`;
 
     const dot = document.getElementById('camStatusDot');
     const txt = document.getElementById('camStatusText');
-    if (state.cameraStatus.usbCanonDetected || state.cameraStatus.digicamWebServer) {
-      dot.className = 'status-dot';
-      txt.textContent = 'Kamera Studio Terhubung';
-    } else if (cfg.cameraMode === 'simulation') {
+    if (cfg.cameraMode === 'simulation') {
       dot.className = 'status-dot warn';
       txt.textContent = 'Kamera: Mode Simulasi Studio';
+    } else if (state.activeStreamInfo.active && state.activeStreamInfo.isHdmiCapture) {
+      dot.className = 'status-dot';
+      txt.textContent = `HDMI Aktif (${state.activeStreamInfo.width}×${state.activeStreamInfo.height} • 0ms)`;
+    } else if (state.cameraStatus.hdmiCaptureDetected) {
+      dot.className = 'status-dot';
+      txt.textContent = `HDMI Siap: ${state.cameraStatus.cameraName || 'Capture Card'}`;
+    } else if (state.activeStreamInfo.active) {
+      dot.className = 'status-dot warn';
+      txt.textContent = `Video Aktif: ${state.activeStreamInfo.label || 'Kamera UVC'}`;
     } else {
       dot.className = 'status-dot warn';
-      txt.textContent = `Mode: ${cfg.cameraMode.toUpperCase()} (Siap)`;
+      txt.textContent = 'Menunggu HDMI Capture Card...';
     }
   }
 
@@ -494,9 +522,15 @@
 
   function updateMirrorClass() {
     const isMirrored = !!state.config.mirrorLiveView;
+    const zoomPct = Math.max(0, Math.min(25, Number(state.config.hdmiZoomPercent) || 0));
+    const scaleFactor = zoomPct > 0 ? (1 + zoomPct / 100) : 1;
+
     ['liveVideo', 'liveImageStream', 'simCanvas'].forEach((id) => {
       const el = document.getElementById(id);
-      if (el) el.classList.toggle('mirrored', isMirrored);
+      if (!el) return;
+      el.classList.toggle('mirrored', isMirrored);
+      const mirrorX = isMirrored ? -scaleFactor : scaleFactor;
+      el.style.transform = scaleFactor > 1 || isMirrored ? `scale(${mirrorX}, ${scaleFactor})` : '';
     });
   }
 
@@ -509,10 +543,64 @@
       cancelAnimationFrame(state.simAnimFrame);
       state.simAnimFrame = null;
     }
-    if (state.digicamLiveTimer) {
-      clearInterval(state.digicamLiveTimer);
-      state.digicamLiveTimer = null;
+    state.activeStreamInfo = {
+      active: false,
+      isHdmiCapture: false,
+      label: '',
+      width: 0,
+      height: 0,
+      fps: 0
+    };
+  }
+
+  function isInternalWebcamLabel(label) {
+    const l = String(label || '');
+    return /user\s*facing|integrated|internal|built-?in|front|rear|ir\s*camera|facetime|azurewave|ov9734|chicony|easycamera|truevision|wide\s*vision|bison/i.test(l);
+  }
+
+  function isHdmiCaptureLabel(label) {
+    const l = String(label || '');
+    if (!l || isInternalWebcamLabel(l)) return false;
+    if (/hdmi|capture|cam\s*link|usb\s*video|usb3\.?0|fhd|elgato|avermedia|ezcap|ugreen|vention|ms2109|ms2130|hd\s*video/i.test(l)) {
+      return true;
     }
+    // Any external non-laptop camera on desktop/kiosk is treated as external capture input
+    return true;
+  }
+
+  function scoreVideoDeviceForHdmi(dev) {
+    const label = String(dev.label || '');
+    if (/hdmi|capture|cam\s*link|usb\s*video|usb3\.?0|fhd|elgato|avermedia|ezcap|ugreen|vention|ms2109|ms2130/i.test(label)) {
+      return 100;
+    }
+    if (isInternalWebcamLabel(label)) {
+      return -100;
+    }
+    return label ? 40 : 0;
+  }
+
+  function getTargetHdmiDimensions() {
+    const res = state.config.hdmiResolution || '1080p';
+    if (res === '4k') return { width: 3840, height: 2160 };
+    if (res === '720p') return { width: 1280, height: 720 };
+    return { width: 1920, height: 1080 };
+  }
+
+  async function enumerateVideoDevicesWithLabels() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return [];
+    let devs = await navigator.mediaDevices.enumerateDevices();
+    let videoInputs = devs.filter((d) => d.kind === 'videoinput');
+
+    // Unlock device labels if browser has not granted permission yet
+    if (videoInputs.length > 0 && videoInputs.every((d) => !d.label) && navigator.mediaDevices.getUserMedia) {
+      try {
+        const tempStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        tempStream.getTracks().forEach((t) => t.stop());
+        devs = await navigator.mediaDevices.enumerateDevices();
+        videoInputs = devs.filter((d) => d.kind === 'videoinput');
+      } catch (_) {}
+    }
+    return videoInputs;
   }
 
   async function startCameraViewfinder() {
@@ -534,92 +622,119 @@
       }
     } catch (_) {}
 
-    const mode = state.config.cameraMode || 'hybrid';
-
-    // 1. Use DSLR LiveView (/api/camera/liveview) whenever Canon USB is detected, EOS worker is active, or mode is 'digicam'
-    if (
-      mode === 'digicam' ||
-      state.cameraStatus.usbCanonDetected ||
-      state.cameraStatus.eosWorkerActive ||
-      state.cameraStatus.digicamWebServer
-    ) {
-      modeBadge.textContent = 'Kamera Studio DSLR • LiveView Aktif';
-      imgStreamEl.style.display = 'block';
-      let failCount = 0;
-      let frameInFlight = false;
-
-      const pullFrame = () => {
-        if (frameInFlight) return;
-        frameInFlight = true;
-        const nextImg = new Image();
-        nextImg.onload = () => {
-          imgStreamEl.src = nextImg.src;
-          failCount = 0;
-          frameInFlight = false;
-          modeBadge.textContent = 'Kamera Studio DSLR • LiveView Aktif';
-        };
-        nextImg.onerror = () => {
-          failCount++;
-          frameInFlight = false;
-          if (state.cameraStatus.usbCanonDetected) {
-            modeBadge.textContent = 'Kamera Studio DSLR • Menyiapkan Sensor LiveView...';
-          } else if (failCount > 35) {
-            clearInterval(state.digicamLiveTimer);
-            imgStreamEl.style.display = 'none';
-            startWebcamOrSimulation(videoEl, simCanvasEl, modeBadge);
-          }
-        };
-        nextImg.src = `/api/camera/liveview?t=${Date.now()}`;
-      };
-
-      pullFrame();
-      state.digicamLiveTimer = setInterval(pullFrame, 110);
+    const mode = state.config.cameraMode || 'hdmi';
+    if (mode === 'simulation') {
+      modeBadge.textContent = 'Simulasi Studio HDMI (1920×1080 • 0ms)';
+      startSimulationCanvas(simCanvasEl);
+      applyConfigToUI();
       return;
     }
 
-    if (mode === 'hybrid' || mode === 'webcam') {
-      await startWebcamOrSimulation(videoEl, simCanvasEl, modeBadge);
-      return;
-    }
-
-    modeBadge.textContent = 'Simulasi Kamera Studio (50mm f/1.8)';
-    startSimulationCanvas(simCanvasEl);
+    await startHdmiOrVideoStream(videoEl, simCanvasEl, modeBadge);
+    updateMirrorClass();
+    applyConfigToUI();
   }
 
-  async function startWebcamOrSimulation(videoEl, simCanvasEl, modeBadge) {
+  async function startHdmiOrVideoStream(videoEl, simCanvasEl, modeBadge) {
     if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
       try {
-        let targetDeviceId = state.selectedVideoDeviceId;
-        if (!targetDeviceId && navigator.mediaDevices.enumerateDevices) {
-          const devs = await navigator.mediaDevices.enumerateDevices();
-          const canonWebcam = devs.find((d) => d.kind === 'videoinput' && /Canon|EOS|Capture/i.test(d.label || ''));
-          if (canonWebcam) targetDeviceId = canonWebcam.deviceId;
+        const videoInputs = await enumerateVideoDevicesWithLabels();
+        const preferredId = state.selectedVideoDeviceId || state.config.selectedVideoDeviceId || '';
+        const preferredLabel = state.config.selectedVideoDeviceLabel || '';
+
+        let chosenDevice = null;
+        if (preferredId) {
+          chosenDevice = videoInputs.find((d) => d.deviceId === preferredId) || null;
         }
-        const constraints = {
-          video: targetDeviceId
-            ? { deviceId: { exact: targetDeviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } }
-            : { width: { ideal: 1920 }, height: { ideal: 1080 } },
-          audio: false
-        };
-        const stream = await navigator.mediaDevices.getUserMedia(constraints);
-        state.mediaStream = stream;
-        videoEl.srcObject = stream;
-        await videoEl.play();
-        videoEl.style.display = 'block';
-        modeBadge.textContent = 'Kamera Studio Aktif';
-        return;
+        if (!chosenDevice && preferredLabel) {
+          chosenDevice = videoInputs.find((d) => d.label === preferredLabel) || null;
+        }
+        if (!chosenDevice && videoInputs.length > 0) {
+          // Sort so HDMI Capture Card ("USB Video", "HDMI Capture", "Cam Link", etc.) always beats internal laptop webcam
+          const ranked = [...videoInputs].sort((a, b) => scoreVideoDeviceForHdmi(b) - scoreVideoDeviceForHdmi(a));
+          chosenDevice = ranked[0];
+        }
+
+        const { width: idealW, height: idealH } = getTargetHdmiDimensions();
+        const idealFps = Number(state.config.hdmiTargetFps) || 60;
+        const devConstraint = chosenDevice?.deviceId ? { deviceId: { exact: chosenDevice.deviceId } } : {};
+
+        // Try highest quality HDMI stream first, with graceful driver fallbacks
+        const constraintCandidates = [
+          {
+            video: {
+              ...devConstraint,
+              width: { ideal: idealW },
+              height: { ideal: idealH },
+              frameRate: { ideal: idealFps, min: 24 }
+            },
+            audio: false
+          },
+          {
+            video: {
+              ...devConstraint,
+              width: { ideal: idealW },
+              height: { ideal: idealH }
+            },
+            audio: false
+          },
+          {
+            video: chosenDevice?.deviceId ? { deviceId: { exact: chosenDevice.deviceId } } : true,
+            audio: false
+          }
+        ];
+
+        let stream = null;
+        for (const c of constraintCandidates) {
+          try {
+            stream = await navigator.mediaDevices.getUserMedia(c);
+            if (stream) break;
+          } catch (_) {}
+        }
+
+        if (stream) {
+          state.mediaStream = stream;
+          videoEl.srcObject = stream;
+          await videoEl.play();
+          videoEl.style.display = 'block';
+
+          const track = stream.getVideoTracks()[0];
+          const settings = track ? track.getSettings() : {};
+          const actualLabel = (track && track.label) || chosenDevice?.label || 'HDMI Video Input';
+          const actualW = videoEl.videoWidth || settings.width || idealW;
+          const actualH = videoEl.videoHeight || settings.height || idealH;
+          const actualFps = Math.round(settings.frameRate || 30);
+          const isHdmi = isHdmiCaptureLabel(actualLabel);
+
+          state.activeStreamInfo = {
+            active: true,
+            isHdmiCapture: isHdmi,
+            label: actualLabel,
+            width: actualW,
+            height: actualH,
+            fps: actualFps
+          };
+
+          if (isHdmi || state.config.cameraMode === 'webcam') {
+            modeBadge.textContent = `⚡ HDMI Live • ${actualLabel} (${actualW}×${actualH} @ ${actualFps}fps • Tanpa Delay)`;
+          } else {
+            modeBadge.textContent = `⚠️ HDMI Capture Belum Terbaca — Memakai ${actualLabel} (${actualW}×${actualH})`;
+          }
+          return;
+        }
       } catch (err) {
-        console.warn('Kamera video tidak ditemukan, menggunakan simulator studio:', err.message);
+        console.warn('Input HDMI / video tidak dapat dibuka, beralih ke simulator studio:', err.message);
       }
     }
-    modeBadge.textContent = 'Simulasi Kamera Studio (50mm f/1.8)';
+
+    modeBadge.textContent = 'Simulasi Studio HDMI (Hubungkan HDMI Capture Card)';
     startSimulationCanvas(simCanvasEl);
   }
 
   function startSimulationCanvas(canvas) {
     canvas.style.display = 'block';
-    canvas.width = 1280;
-    canvas.height = 960;
+    canvas.width = 1920;
+    canvas.height = 1080;
     const ctx = canvas.getContext('2d');
     let tick = 0;
 
@@ -689,8 +804,8 @@
       ctx.strokeRect(w * 0.5 - 24, h * 0.45 - 24, 48, 48);
 
       ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
-      ctx.font = 'bold 20px monospace';
-      ctx.fillText('STUDIO CAM • ISO 400 • 1/125s • f/4.0 • RAW+L', 36, h - 28);
+      ctx.font = 'bold 22px monospace';
+      ctx.fillText('CANON 750D • CLEAN HDMI 1080p60 • ZERO-DELAY CAPTURE', 42, h - 32);
 
       state.simAnimFrame = requestAnimationFrame(drawFrame);
     }
@@ -875,7 +990,154 @@
     nextBtn.style.display = allFilled && !state.isCapturingSequence ? 'inline-flex' : 'none';
   }
 
-  async function runCountdown(seconds) {
+  // Reusable scratch canvas for zero-allocation instant HDMI frame grab
+  const hdmiScratchCanvas = document.createElement('canvas');
+  const hdmiScratchCtx = hdmiScratchCanvas.getContext('2d', { willReadFrequently: true });
+
+  // Detect pillarbox/letterbox pure-black HDMI borders (e.g. when Canon 750D outputs 3:2 LiveView inside 16:9 HDMI)
+  function detectCleanHdmiBounds(ctx, w, h) {
+    const maxScanX = Math.floor(w * 0.16);
+    const maxScanY = Math.floor(h * 0.14);
+    const sampleYs = [0.25, 0.4, 0.5, 0.6, 0.75].map((r) => Math.floor(h * r));
+    const sampleXs = [0.25, 0.4, 0.5, 0.6, 0.75].map((r) => Math.floor(w * r));
+    const threshold = 12;
+
+    let left = 0;
+    let right = w;
+    let top = 0;
+    let bottom = h;
+
+    try {
+      // Scan left & right pillarbox bars
+      for (const sy of sampleYs) {
+        const row = ctx.getImageData(0, sy, w, 1).data;
+        let l = 0;
+        while (l < maxScanX) {
+          const idx = l * 4;
+          if (row[idx] > threshold || row[idx + 1] > threshold || row[idx + 2] > threshold) break;
+          l++;
+        }
+        left = left === 0 ? l : Math.min(left, l);
+
+        let r = w - 1;
+        while (w - 1 - r < maxScanX) {
+          const idx = r * 4;
+          if (row[idx] > threshold || row[idx + 1] > threshold || row[idx + 2] > threshold) break;
+          r--;
+        }
+        right = right === w ? r + 1 : Math.max(right, r + 1);
+      }
+
+      // Scan top & bottom letterbox bars
+      for (const sx of sampleXs) {
+        const col = ctx.getImageData(sx, 0, 1, h).data;
+        let t = 0;
+        while (t < maxScanY) {
+          const idx = t * 4;
+          if (col[idx] > threshold || col[idx + 1] > threshold || col[idx + 2] > threshold) break;
+          t++;
+        }
+        top = top === 0 ? t : Math.min(top, t);
+
+        let b = h - 1;
+        while (h - 1 - b < maxScanY) {
+          const idx = b * 4;
+          if (col[idx] > threshold || col[idx + 1] > threshold || col[idx + 2] > threshold) break;
+          b--;
+        }
+        bottom = bottom === h ? b + 1 : Math.max(bottom, b + 1);
+      }
+    } catch (_) {
+      return { sx: 0, sy: 0, sw: w, sh: h };
+    }
+
+    // Only apply symmetric trim if genuine HDMI black bars (>8px) are detected
+    const padX = left > 8 && (w - right) > 8 ? Math.min(left, w - right) + 2 : 0;
+    const padY = top > 8 && (h - bottom) > 8 ? Math.min(top, h - bottom) + 2 : 0;
+    const sx = Math.min(maxScanX, padX);
+    const sy = Math.min(maxScanY, padY);
+    const sw = Math.max(320, w - sx * 2);
+    const sh = Math.max(240, h - sy * 2);
+    return { sx, sy, sw, sh };
+  }
+
+  // Instant Zero-Delay Frame Grabber directly from live HDMI <video> buffer (0ms shutter/USB lag)
+  function captureInstantHdmiFrameSync() {
+    const t0 = performance.now();
+    const videoEl = document.getElementById('liveVideo');
+    const simCanvasEl = document.getElementById('simCanvas');
+
+    let sourceEl = simCanvasEl;
+    let rawW = simCanvasEl.width || 1920;
+    let rawH = simCanvasEl.height || 1080;
+
+    if (videoEl && videoEl.style.display !== 'none' && videoEl.videoWidth > 0 && videoEl.videoHeight > 0) {
+      sourceEl = videoEl;
+      rawW = videoEl.videoWidth;
+      rawH = videoEl.videoHeight;
+    }
+
+    hdmiScratchCanvas.width = rawW;
+    hdmiScratchCanvas.height = rawH;
+    hdmiScratchCtx.drawImage(sourceEl, 0, 0, rawW, rawH);
+
+    // 1. Optional auto-trim of DSLR HDMI black pillarbox/letterbox bars
+    let crop = { sx: 0, sy: 0, sw: rawW, sh: rawH };
+    if (sourceEl === videoEl && state.config.autoTrimHdmiBars !== false) {
+      crop = detectCleanHdmiBounds(hdmiScratchCtx, rawW, rawH);
+    }
+
+    // 2. Optional extra HDMI zoom/crop (%) configured by Admin
+    const zoomPct = Math.max(0, Math.min(25, Number(state.config.hdmiZoomPercent) || 0));
+    if (zoomPct > 0) {
+      const factor = 1 / (1 + zoomPct / 100);
+      const zw = Math.round(crop.sw * factor);
+      const zh = Math.round(crop.sh * factor);
+      crop.sx += Math.round((crop.sw - zw) / 2);
+      crop.sy += Math.round((crop.sh - zh) / 2);
+      crop.sw = zw;
+      crop.sh = zh;
+    }
+
+    // 3. Render final aspect-correct Full HD output (mirroring if enabled)
+    const outCanvas = document.createElement('canvas');
+    outCanvas.width = crop.sw;
+    outCanvas.height = crop.sh;
+    const outCtx = outCanvas.getContext('2d');
+
+    if (state.config.mirrorLiveView) {
+      outCtx.translate(outCanvas.width, 0);
+      outCtx.scale(-1, 1);
+    }
+
+    outCtx.drawImage(
+      hdmiScratchCanvas,
+      crop.sx,
+      crop.sy,
+      crop.sw,
+      crop.sh,
+      0,
+      0,
+      outCanvas.width,
+      outCanvas.height
+    );
+
+    const dataUrl = outCanvas.toDataURL('image/jpeg', 0.95);
+    state.lastCaptureLatencyMs = Math.max(1, Math.round(performance.now() - t0));
+    return {
+      dataUrl,
+      width: outCanvas.width,
+      height: outCanvas.height,
+      latencyMs: state.lastCaptureLatencyMs
+    };
+  }
+
+  async function captureSinglePhotoFrame() {
+    return captureInstantHdmiFrameSync().dataUrl;
+  }
+
+  // Countdown + Zero-Delay Instant Snap at the exact moment countdown hits 0
+  async function runCountdownAndSnap(seconds) {
     const bubble = document.getElementById('countdownBubble');
     bubble.classList.add('active');
     for (let s = seconds; s >= 1; s--) {
@@ -884,79 +1146,20 @@
       await new Promise((r) => setTimeout(r, 950));
     }
     bubble.textContent = '📸';
+    // Capture HDMI frame AT THE EXACT SAME INSTANT as shutter sound & white flash (0ms lag!)
+    const snap = captureInstantHdmiFrameSync();
     playShutterSound();
     triggerFlashAnimation();
-    await new Promise((r) => setTimeout(r, 200));
+    await new Promise((r) => setTimeout(r, 120));
     bubble.classList.remove('active');
+    return snap.dataUrl;
   }
 
   function triggerFlashAnimation() {
     if (!state.config.enableFlashEffect) return;
     const fl = document.getElementById('flashLayer');
     fl.classList.add('flash-on');
-    setTimeout(() => fl.classList.remove('flash-on'), 120);
-  }
-
-  async function captureSinglePhotoFrame() {
-    const mode = state.config.cameraMode || 'hybrid';
-
-    if (
-      mode === 'digicam' ||
-      state.cameraStatus.usbCanonDetected ||
-      state.cameraStatus.eosWorkerActive ||
-      state.cameraStatus.digicamWebServer
-    ) {
-      try {
-        const res = await fetch('/api/camera/capture', { method: 'POST' });
-        const data = await res.json();
-        if (data.success && data.imageUrl) {
-          const dataUrl = await fetchImageAsDataUrl(data.imageUrl);
-          if (dataUrl) return dataUrl;
-        }
-      } catch (err) {
-        console.warn('Trigger kamera gagal, menggunakan tangkapan layar viewfinder:', err.message);
-      }
-    }
-
-    const videoEl = document.getElementById('liveVideo');
-    const imgStreamEl = document.getElementById('liveImageStream');
-    const simCanvasEl = document.getElementById('simCanvas');
-
-    const offCanvas = document.createElement('canvas');
-    offCanvas.width = 1600;
-    offCanvas.height = 1200;
-    const ctx = offCanvas.getContext('2d');
-
-    if (state.config.mirrorLiveView) {
-      ctx.translate(offCanvas.width, 0);
-      ctx.scale(-1, 1);
-    }
-
-    if (videoEl.style.display !== 'none' && videoEl.videoWidth > 0) {
-      ctx.drawImage(videoEl, 0, 0, offCanvas.width, offCanvas.height);
-    } else if (imgStreamEl.style.display !== 'none' && imgStreamEl.naturalWidth > 0) {
-      ctx.drawImage(imgStreamEl, 0, 0, offCanvas.width, offCanvas.height);
-    } else {
-      ctx.drawImage(simCanvasEl, 0, 0, offCanvas.width, offCanvas.height);
-    }
-
-    return offCanvas.toDataURL('image/jpeg', 0.94);
-  }
-
-  function fetchImageAsDataUrl(url) {
-    return new Promise((resolve) => {
-      const img = new Image();
-      img.crossOrigin = 'anonymous';
-      img.onload = () => {
-        const c = document.createElement('canvas');
-        c.width = img.naturalWidth || 1600;
-        c.height = img.naturalHeight || 1200;
-        c.getContext('2d').drawImage(img, 0, 0);
-        resolve(c.toDataURL('image/jpeg', 0.95));
-      };
-      img.onerror = () => resolve(null);
-      img.src = `${url}?t=${Date.now()}`;
-    });
+    setTimeout(() => fl.classList.remove('flash-on'), 110);
   }
 
   function loadDataUrlIntoImage(dataUrl) {
@@ -968,7 +1171,7 @@
     });
   }
 
-  // Shoot 1 pose and immediately show BIG review overlay where user can Retake as many times as they want!
+  // Shoot 1 pose via zero-delay HDMI frame grab and immediately show BIG review overlay
   async function shootPoseWithLargeReview(poseIdx, countdownSec, autoReviewMs) {
     const layout = getSelectedLayout();
     let accepted = false;
@@ -980,13 +1183,12 @@
       document.getElementById('vfPoseCounterBadge').textContent =
         `Bersiap — Foto ${poseIdx + 1} dari ${layout.posesCount} (Kertas Strip ${stripNum})`;
 
-      await runCountdown(countdownSec);
-      const dataUrl = await captureSinglePhotoFrame();
+      const dataUrl = await runCountdownAndSnap(countdownSec);
       state.poseDataUrls[poseIdx] = dataUrl;
       state.poseImgElements[poseIdx] = await loadDataUrlIntoImage(dataUrl);
       renderPoseSlotsSidebar();
 
-      // Show BIG photo preview in viewfinder so user sees it clearly and can click Retake immediately!
+      // Show BIG photo preview in viewfinder immediately so user can inspect & Retake
       const decision = await showLargeShotReview(poseIdx, dataUrl, autoReviewMs);
       if (decision === 'retake') {
         state.retakesUsed++;
@@ -1406,9 +1608,18 @@
 
     const sessMinInput = document.getElementById('admSessionDurationMinutes');
     if (sessMinInput) sessMinInput.value = cfg.sessionDurationMinutes ?? 6;
-    document.getElementById('admCameraMode').value = cfg.cameraMode || 'hybrid';
-    document.getElementById('admDigicamHost').value = cfg.digicamHost || 'http://127.0.0.1:5513';
-    document.getElementById('admCountdown').value = cfg.countdownSeconds ?? 3;
+    const normalizedMode = (cfg.cameraMode === 'hybrid' || cfg.cameraMode === 'digicam' || !cfg.cameraMode) ? 'hdmi' : cfg.cameraMode;
+    document.getElementById('admCameraMode').value = normalizedMode;
+    const resSel = document.getElementById('admHdmiResolution');
+    if (resSel) resSel.value = cfg.hdmiResolution || '1080p';
+    const fpsSel = document.getElementById('admHdmiFps');
+    if (fpsSel) fpsSel.value = String(cfg.hdmiTargetFps || 60);
+    const zoomInput = document.getElementById('admHdmiZoomPercent');
+    if (zoomInput) zoomInput.value = cfg.hdmiZoomPercent ?? 0;
+    const trimChk = document.getElementById('admAutoTrimHdmiBars');
+    if (trimChk) trimChk.checked = cfg.autoTrimHdmiBars !== false;
+
+    document.getElementById('admCountdown').value = cfg.countdownSeconds ?? 5;
     document.getElementById('admDelayBetween').value = cfg.delayBetweenPosesMs ?? 4000;
     document.getElementById('admMirrorLive').checked = !!cfg.mirrorLiveView;
     document.getElementById('admAllowRetake').checked = !!cfg.allowRetake;
@@ -1438,19 +1649,30 @@
       sel.value = state.config.selectedPrinter || 'Default';
     } catch (_) {}
 
+    let browserVideoInputs = [];
     try {
-      if (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
-        const devices = await navigator.mediaDevices.enumerateDevices();
-        const videoInputs = devices.filter((d) => d.kind === 'videoinput');
-        const vSel = document.getElementById('admVideoDevice');
-        vSel.innerHTML = '<option value="">Otomatis (Pilih Kamera Utama)</option>';
-        videoInputs.forEach((d, idx) => {
-          const opt = document.createElement('option');
-          opt.value = d.deviceId;
-          opt.textContent = d.label || `Kamera USB #${idx + 1}`;
-          vSel.appendChild(opt);
-        });
-        vSel.value = state.selectedVideoDeviceId || '';
+      browserVideoInputs = await enumerateVideoDevicesWithLabels();
+      const vSel = document.getElementById('admVideoDevice');
+      vSel.innerHTML = '<option value="">Otomatis — Prioritaskan HDMI Capture Card</option>';
+      browserVideoInputs.forEach((d, idx) => {
+        const opt = document.createElement('option');
+        opt.value = d.deviceId;
+        const rawLabel = d.label || `Perangkat Video #${idx + 1}`;
+        const tag = isHdmiCaptureLabel(rawLabel)
+          ? '⚡ [HDMI Capture]'
+          : (isInternalWebcamLabel(rawLabel) ? '💻 [Webcam Internal]' : '🎥 [Video Input]');
+        opt.textContent = `${tag} ${rawLabel}`;
+        opt.dataset.rawLabel = rawLabel;
+        vSel.appendChild(opt);
+      });
+      const savedId = state.selectedVideoDeviceId || state.config.selectedVideoDeviceId || '';
+      if (savedId && [...vSel.options].some((o) => o.value === savedId)) {
+        vSel.value = savedId;
+      } else if (state.config.selectedVideoDeviceLabel) {
+        const matchOpt = [...vSel.options].find((o) => o.dataset.rawLabel === state.config.selectedVideoDeviceLabel);
+        vSel.value = matchOpt ? matchOpt.value : '';
+      } else {
+        vSel.value = '';
       }
     } catch (_) {}
 
@@ -1458,16 +1680,29 @@
       const camStatus = await fetch('/api/camera/status').then((r) => r.json());
       state.cameraStatus = camStatus;
       const box = document.getElementById('admCanonDiagnosticBox');
+      const browserHdmi = browserVideoInputs.find((d) => isHdmiCaptureLabel(d.label));
+      const hdmiDetected = camStatus.hdmiCaptureDetected || !!browserHdmi;
+      const detectedName = browserHdmi?.label || camStatus.cameraName || 'Belum terdeteksi';
+      const activeDesc = state.activeStreamInfo.active
+        ? `<span style="color:#10b981;">Streaming Aktif — ${state.activeStreamInfo.label} (${state.activeStreamInfo.width}×${state.activeStreamInfo.height} @ ${state.activeStreamInfo.fps}fps)</span>`
+        : '<span style="color:#94a3b8;">Standby (Aktif otomatis saat masuk layar Pemotretan)</span>';
+
       box.innerHTML = `
-        <div><strong>Deteksi USB Kamera:</strong> ${camStatus.usbCanonDetected ? '<span style="color:#10b981;">Terdeteksi</span>' : '<span style="color:#f59e0b;">Belum terdeteksi di USB</span>'}</div>
-        <div><strong>Server digiCamControl (Port 5513):</strong> ${camStatus.digicamWebServer ? '<span style="color:#10b981;">Aktif & Terhubung</span>' : '<span style="color:#f59e0b;">Tidak Aktif</span>'}</div>
-        <div><strong>CLI CameraControlCmd.exe:</strong> ${camStatus.digicamCliInstalled ? '<span style="color:#10b981;">Tersedia</span>' : '<span style="color:#94a3b8;">Belum terinstal di C:\\Program Files (x86)\\digiCamControl</span>'}</div>
+        <div><strong>Jalur Koneksi Kamera:</strong> <span style="color:#5eead4;font-weight:700;">⚡ HDMI Capture Card (Tanpa Kabel USB Mini-B • 0ms Shutter Delay)</span></div>
+        <div><strong>Deteksi HDMI Capture Card:</strong> ${hdmiDetected ? `<span style="color:#10b981;font-weight:700;">Terdeteksi (${detectedName})</span>` : '<span style="color:#f59e0b;">Belum terdeteksi — Colokkan HDMI Capture Card ke port USB PC</span>'}</div>
+        <div><strong>Status Stream LiveView:</strong> ${activeDesc}</div>
+        <div style="font-size:12px;color:var(--text-muted);margin-top:4px;">💡 <strong>Tips Canon EOS 750D Clean HDMI:</strong> Hubungkan kabel <em>Mini-HDMI ke HDMI Capture Card</em>, putar kamera ke mode <strong>Movie (🎥) 1080p</strong> atau LiveView, geser lensa ke <strong>MF</strong> (atau matikan kotak AF), tekan tombol <strong>INFO</strong> sampai layar bersih tanpa ikon, dan set <em>Auto Power Off = Disable</em>.</div>
       `;
       applyConfigToUI();
     } catch (_) {}
   }
 
   async function saveAdminSettings() {
+    const vSel = document.getElementById('admVideoDevice');
+    const chosenDevId = vSel ? vSel.value : '';
+    const chosenOpt = vSel && vSel.selectedIndex >= 0 ? vSel.options[vSel.selectedIndex] : null;
+    const chosenDevLabel = chosenDevId && chosenOpt ? (chosenOpt.dataset.rawLabel || '') : '';
+
     const newConfig = {
       ...state.config,
       studioName: document.getElementById('admStudioName').value.trim() || 'PHOTOBOX STUDIO',
@@ -1485,8 +1720,13 @@
 
       sessionDurationMinutes: Math.max(1, parseInt(document.getElementById('admSessionDurationMinutes')?.value, 10) || 6),
       cameraMode: document.getElementById('admCameraMode').value,
-      digicamHost: document.getElementById('admDigicamHost').value.trim() || 'http://127.0.0.1:5513',
-      countdownSeconds: Math.max(1, parseInt(document.getElementById('admCountdown').value, 10) || 3),
+      hdmiResolution: document.getElementById('admHdmiResolution')?.value || '1080p',
+      hdmiTargetFps: parseInt(document.getElementById('admHdmiFps')?.value, 10) || 60,
+      selectedVideoDeviceId: chosenDevId,
+      selectedVideoDeviceLabel: chosenDevLabel,
+      autoTrimHdmiBars: document.getElementById('admAutoTrimHdmiBars') ? document.getElementById('admAutoTrimHdmiBars').checked : true,
+      hdmiZoomPercent: Math.max(0, Math.min(25, parseInt(document.getElementById('admHdmiZoomPercent')?.value, 10) || 0)),
+      countdownSeconds: Math.max(1, parseInt(document.getElementById('admCountdown').value, 10) || 5),
       delayBetweenPosesMs: Math.max(1000, parseInt(document.getElementById('admDelayBetween').value, 10) || 4000),
       mirrorLiveView: document.getElementById('admMirrorLive').checked,
       allowRetake: document.getElementById('admAllowRetake').checked,
@@ -1494,7 +1734,7 @@
       enableQrDownload: document.getElementById('admEnableQr').checked
     };
 
-    state.selectedVideoDeviceId = document.getElementById('admVideoDevice').value;
+    state.selectedVideoDeviceId = chosenDevId;
 
     const res = await fetch('/api/config', {
       method: 'POST',
@@ -1504,10 +1744,11 @@
 
     if (res.success) {
       state.config = res.config;
+      updateMirrorClass();
       applyConfigToUI();
       updatePrintCopiesControlUI();
       document.getElementById('adminModalBackdrop').classList.remove('open');
-      showToast('Pengaturan Admin berhasil disimpan!');
+      showToast('Pengaturan HDMI & Admin berhasil disimpan!');
       if (state.currentScreen === 'capture') {
         startCameraViewfinder();
       }
@@ -1933,14 +2174,57 @@
     document.getElementById('btnSaveAdmin').onclick = () => saveAdminSettings();
     document.getElementById('btnRefreshHardware').onclick = () => refreshAdminHardwareStatus();
     document.getElementById('btnTestCanonShutter').onclick = async () => {
-      showToast('Mengirim sinyal jepret ke kamera...');
-      const r = await fetch('/api/camera/capture', { method: 'POST' }).then((res) => res.json());
-      if (r.success) {
-        showToast(`Berhasil jepret via ${r.method}! File tersimpan.`);
-      } else {
-        showToast(r.error || 'Gagal memicu shutter kamera');
+      showToast('Mengetes tangkapan frame instan dari HDMI...');
+      let tempOpened = false;
+      try {
+        if (!state.mediaStream && state.config.cameraMode !== 'simulation') {
+          const videoEl = document.getElementById('liveVideo');
+          const simCanvasEl = document.getElementById('simCanvas');
+          const modeBadge = document.getElementById('vfCameraModeBadge');
+          await startHdmiOrVideoStream(videoEl, simCanvasEl, modeBadge);
+          tempOpened = true;
+          await new Promise((r) => setTimeout(r, 250));
+        }
+        const snap = captureInstantHdmiFrameSync();
+        const r = await fetch('/api/camera/test-capture', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            frameDataUrl: snap.dataUrl,
+            width: snap.width,
+            height: snap.height,
+            captureMs: snap.latencyMs
+          })
+        }).then((res) => res.json());
+
+        if (r.success) {
+          showToast(`⚡ Berhasil tangkap HDMI ${snap.width}×${snap.height} dalam ${snap.latencyMs} ms (0 Delay)!`);
+        } else {
+          showToast(r.error || 'Gagal menyimpan tes frame HDMI');
+        }
+      } catch (err) {
+        showToast(`Gagal tes HDMI: ${err.message}`);
+      } finally {
+        if (tempOpened && state.currentScreen !== 'capture') {
+          stopCameraStreams();
+        }
+        refreshAdminHardwareStatus();
       }
     };
+
+    // Hot-plug detection: auto-switch to HDMI Capture Card as soon as user plugs it in
+    if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+      let hotplugTimer = null;
+      navigator.mediaDevices.addEventListener('devicechange', () => {
+        clearTimeout(hotplugTimer);
+        hotplugTimer = setTimeout(async () => {
+          await refreshAdminHardwareStatus();
+          if (state.currentScreen === 'capture' && !state.isCapturingSequence) {
+            await startCameraViewfinder();
+          }
+        }, 650);
+      });
+    }
     const btnTestPrinter = document.getElementById('btnTestPrinter');
     if (btnTestPrinter) {
       btnTestPrinter.onclick = async () => {

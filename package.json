@@ -1,7 +1,7 @@
 {
   "name": "photobox-canon-750d",
-  "version": "1.0.0",
-  "description": "Aplikasi Photobox Studio untuk Kamera Canon EOS 750D dengan Editor Foto, Multi-Template Bingkai, dan Panel Admin Cetak Otomatis",
+  "version": "2.0.0",
+  "description": "Aplikasi Photobox Studio Canon EOS 750D via HDMI Capture Card (Zero-Delay 1080p), Editor Foto, Multi-Template Bingkai, dan Panel Admin Cetak Otomatis",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
@@ -11,10 +11,10 @@
     "photobox",
     "photobooth",
     "canon-750d",
-    "digicamcontrol",
+    "hdmi-capture",
+    "zero-delay",
     "windows-kiosk"
   ],
   "author": "Photobox Studio",
   "license": "MIT"
 }
-

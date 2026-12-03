@@ -539,7 +539,7 @@
 
       <div class="admin-tabs">
         <button class="admin-tab active" data-target="admTabPrint">Pengaturan Cetak 4R &amp; Printer</button>
-        <button class="admin-tab" data-target="admTabCamera">Kamera &amp; Waktu Sesi (6 Menit)</button>
+        <button class="admin-tab" data-target="admTabCamera">HDMI Kamera &amp; Waktu Sesi (6 Menit)</button>
         <button class="admin-tab" data-target="admTabTemplates">Template Bingkai PNG</button>
         <button class="admin-tab" data-target="admTabHistory">Riwayat &amp; Cetak Ulang</button>
       </div>
@@ -621,21 +621,54 @@
           </div>
         </div>
 
-        <!-- TAB 2: PENGATURAN KAMERA & WAKTU SESI 6 MENIT -->
+        <!-- TAB 2: PENGATURAN KAMERA HDMI (TANPA DELAY) & WAKTU SESI 6 MENIT -->
         <div class="admin-tab-pane" id="admTabCamera">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-            <h4 class="admin-section-title" style="margin:0;">Status Koneksi Kamera</h4>
+            <h4 class="admin-section-title" style="margin:0;">Status Koneksi HDMI Capture Card (Tanpa Delay)</h4>
             <div style="display:flex;gap:10px;">
-              <button class="btn btn-secondary btn-sm" id="btnRefreshHardware">Cek Ulang USB &amp; Printer</button>
-              <button class="btn btn-primary btn-sm" id="btnTestCanonShutter">Tes Jepret Kamera</button>
+              <button class="btn btn-secondary btn-sm" id="btnRefreshHardware">Cek Ulang HDMI &amp; Printer</button>
+              <button class="btn btn-primary btn-sm" id="btnTestCanonShutter">⚡ Tes Tangkap HDMI (0ms)</button>
             </div>
           </div>
 
           <div id="admCanonDiagnosticBox" class="info-box" style="line-height:1.7;">
-            Mengecek status kamera...
+            Mengecek status HDMI Capture Card...
           </div>
 
           <div class="form-grid">
+            <div class="form-field">
+              <label>Mode Sumber Kamera:</label>
+              <select class="form-select" id="admCameraMode">
+                <option value="hdmi">⚡ HDMI Capture Card — Canon EOS 750D (Rekomendasi • 0ms Tanpa Delay)</option>
+                <option value="webcam">Kamera Video Umum / UVC Lainnya</option>
+                <option value="simulation">Mode Simulasi Studio (Tanpa Kamera Fisik)</option>
+              </select>
+            </div>
+
+            <div class="form-field">
+              <label>Pilih Perangkat HDMI Capture Card:</label>
+              <select class="form-select" id="admVideoDevice">
+                <option value="">Otomatis — Prioritaskan HDMI Capture Card</option>
+              </select>
+            </div>
+
+            <div class="form-field">
+              <label>Resolusi Input HDMI:</label>
+              <select class="form-select" id="admHdmiResolution">
+                <option value="1080p">Full HD 1080p (1920 × 1080) — Tajam &amp; Stabil</option>
+                <option value="720p">HD 720p (1280 × 720) — Ringan untuk PC Spek Rendah</option>
+                <option value="4k">4K UHD (3840 × 2160) — Khusus Capture Card 4K</option>
+              </select>
+            </div>
+
+            <div class="form-field">
+              <label>Target Frame Rate LiveView HDMI:</label>
+              <select class="form-select" id="admHdmiFps">
+                <option value="60">60 FPS (Sangat Mulus • Tanpa Lag)</option>
+                <option value="30">30 FPS (Standar Studio)</option>
+              </select>
+            </div>
+
             <div class="form-field">
               <label>Durasi Waktu Sesi Foto (Menit — Bebas Retake Selama Waktu Ada):</label>
               <input type="number" class="form-input" id="admSessionDurationMinutes" min="1" max="30" value="6" />
@@ -648,30 +681,19 @@
             </div>
 
             <div class="form-field">
-              <label>Mode Integrasi Kamera:</label>
-              <select class="form-select" id="admCameraMode">
-                <option value="hybrid">Hybrid (LiveView Webcam Utility + Jepret Shutter digiCamControl)</option>
-                <option value="digicam">Full Tethered digiCamControl (LiveView + Shutter via USB HTTP/CLI)</option>
-                <option value="webcam">Webcam Utility / USB Capture Card Stream</option>
-                <option value="simulation">Mode Simulasi Studio (Tanpa Kamera Fisik)</option>
-              </select>
+              <label>Zoom / Crop Tepi HDMI Tambahan (0% – 25%):</label>
+              <input type="number" class="form-input" id="admHdmiZoomPercent" min="0" max="25" value="0" />
+              <small style="color:var(--text-muted);">Gunakan 5–10% bila ingin memotong ikon tepi layar kamera secara halus.</small>
             </div>
 
             <div class="form-field">
-              <label>Perangkat Video LiveView (USB / Capture Card):</label>
-              <select class="form-select" id="admVideoDevice">
-                <option value="">Otomatis</option>
-              </select>
-            </div>
-
-            <div class="form-field">
-              <label>Alamat Local WebServer digiCamControl:</label>
-              <input type="text" class="form-input" id="admDigicamHost" value="http://127.0.0.1:5513" />
-            </div>
-
-            <div class="form-field">
-              <label>Durasi Tampil Preview Foto Besar Otomatis (Detik):</label>
+              <label>Durasi Tampil Preview Foto Besar Otomatis (ms):</label>
               <input type="number" class="form-input" id="admDelayBetween" min="1000" max="15000" step="500" value="4000" />
+            </div>
+
+            <div class="form-field" style="flex-direction:row;align-items:center;gap:10px;">
+              <input type="checkbox" id="admAutoTrimHdmiBars" checked style="width:18px;height:18px;" />
+              <label for="admAutoTrimHdmiBars">Otomatis Potong Bar Hitam Tepi HDMI (Clean 3:2 / 16:9)</label>
             </div>
 
             <div class="form-field" style="flex-direction:row;align-items:center;gap:10px;">

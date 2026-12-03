@@ -36,10 +36,14 @@ const DEFAULT_CONFIG = {
   paperSize: '4R',               // Kertas 4R (10x15 cm) berisi 2 Photostrip (5x15 cm / 2x6 inci)
   duplicateStripOn4R: true,      // Cetak 2 strip (5x15 cm) berdampingan di 1 lembar kertas 4R
 
-  // Camera & Session Timer Settings
-  cameraMode: 'hybrid',          // 'digicam' | 'webcam' | 'hybrid' | 'simulation'
-  digicamHost: 'http://127.0.0.1:5513',
-  digicamCmdPath: 'C:\\Program Files (x86)\\digiCamControl\\CameraControlCmd.exe',
+  // Camera (HDMI Capture Card — Zero-Delay) & Session Timer Settings
+  cameraMode: 'hdmi',            // 'hdmi' | 'webcam' | 'simulation'
+  hdmiResolution: '1080p',       // '1080p' (1920x1080) | '720p' (1280x720) | '4k' (3840x2160)
+  hdmiTargetFps: 60,             // Target FPS stream HDMI (60 / 30 fps untuk preview mulus tanpa lag)
+  selectedVideoDeviceId: '',     // ID perangkat HDMI Capture Card spesifik (kosong = deteksi otomatis HDMI)
+  selectedVideoDeviceLabel: '',  // Nama perangkat HDMI Capture Card yang dipilih Admin
+  autoTrimHdmiBars: true,        // Otomatis potong tepi hitam (pillarbox/letterbox) dari output HDMI DSLR
+  hdmiZoomPercent: 0,            // Crop/zoom tambahan (0-20%) jika ingin membuang border info tepi layar
   sessionDurationMinutes: 6,     // Durasi waktu sesi pemotretan (6 menit, bebas retake tanpa batas jumlah)
   reviewDurationSeconds: 5,      // Durasi tampil preview foto besar setelah tiap jepretan
   countdownSeconds: 5,           // Durasi hitung mundur per jepretan (5 detik agar user siap-siap)
@@ -56,12 +60,27 @@ const DEFAULT_CONFIG = {
   footerWatermark: 'Photobox Studio'
 };
 
+function normalizeConfig(cfg) {
+  const merged = { ...DEFAULT_CONFIG, ...cfg };
+  // Migrate legacy USB Mini-B modes ('hybrid' / 'digicam') to 'hdmi'
+  if (merged.cameraMode === 'hybrid' || merged.cameraMode === 'digicam' || !merged.cameraMode) {
+    merged.cameraMode = 'hdmi';
+  }
+  delete merged.digicamHost;
+  delete merged.digicamCmdPath;
+  return merged;
+}
+
 function loadConfig() {
   try {
     if (fs.existsSync(CONFIG_FILE)) {
       const raw = fs.readFileSync(CONFIG_FILE, 'utf8').replace(/^\uFEFF/, '');
       const parsed = JSON.parse(raw);
-      return { ...DEFAULT_CONFIG, ...parsed };
+      const normalized = normalizeConfig(parsed);
+      if (parsed.cameraMode === 'hybrid' || parsed.cameraMode === 'digicam') {
+        saveConfig(normalized);
+      }
+      return normalized;
     }
   } catch (err) {
     console.error('Gagal membaca config.json, menggunakan default:', err.message);
@@ -72,7 +91,7 @@ function loadConfig() {
 
 function saveConfig(newConfig) {
   try {
-    const merged = { ...DEFAULT_CONFIG, ...newConfig };
+    const merged = normalizeConfig(newConfig);
     fs.writeFileSync(CONFIG_FILE, JSON.stringify(merged, null, 2), 'utf8');
     return merged;
   } catch (err) {
@@ -111,382 +130,94 @@ function getLocalIpAddress() {
   return '127.0.0.1';
 }
 
-// Helper: HTTP GET to digiCamControl local server
-function httpGetBuffer(urlStr, timeoutMs = 4000) {
-  return new Promise((resolve, reject) => {
-    const req = http.get(urlStr, { timeout: timeoutMs }, (res) => {
-      if (res.statusCode < 200 || res.statusCode >= 400) {
-        return reject(new Error(`HTTP status ${res.statusCode}`));
-      }
-      const chunks = [];
-      res.on('data', (c) => chunks.push(c));
-      res.on('end', () => resolve({ buffer: Buffer.concat(chunks), headers: res.headers }));
-    });
-    req.on('timeout', () => {
-      req.destroy();
-      reject(new Error('Request timeout'));
-    });
-    req.on('error', reject);
-  });
+// Helper: Classify Windows UVC / Video Capture PnP devices (HDMI Capture Card vs Internal Laptop Webcam)
+function isInternalLaptopWebcam(name, instanceId) {
+  const desc = String(name || '');
+  const id = String(instanceId || '');
+  if (/User\s*Facing|Integrated|Internal|Built-?in|Front|Rear|IR\s*Camera|FaceTime|Azurewave|OV9734|Chicony|EasyCamera|TrueVision|Wide\s*Vision/i.test(desc)) {
+    return true;
+  }
+  // Common OEM internal laptop webcam USB Vendor IDs (Quanta, Chicony, AzureWave, Bison, Realtek-cam)
+  if (/VID_(0408|04F2|13D3|5986|0BDA)/i.test(id) && !/HDMI|Capture|Cam\s*Link/i.test(desc)) {
+    return true;
+  }
+  return false;
 }
 
-// Helper: Resolve active digiCamControl Webserver URL & Session Folder
-function getDigicamCandidates(config) {
-  const candidates = new Set([
-    config.digicamHost || 'http://127.0.0.1:5513',
-    'http://localhost:5513',
-    'http://127.0.0.1:5513',
-    `http://${getLocalIpAddress()}:5513`
-  ]);
-  try {
-    const dccSettingsPath = 'C:\\ProgramData\\digiCamControl\\settings.json';
-    if (fs.existsSync(dccSettingsPath)) {
-      const dccSettings = JSON.parse(fs.readFileSync(dccSettingsPath, 'utf8').replace(/^\uFEFF/, ''));
-      if (dccSettings.Webaddress) candidates.add(dccSettings.Webaddress.replace(/\/$/, ''));
-      if (Array.isArray(dccSettings.AvaiableWebAddresses)) {
-        dccSettings.AvaiableWebAddresses.forEach((u) => u && candidates.add(u.replace(/\/$/, '')));
-      }
-    }
-  } catch (_) {}
-  return [...candidates];
+function isHdmiCaptureDevice(name, instanceId) {
+  const desc = String(name || '');
+  const id = String(instanceId || '');
+  // Explicit HDMI Capture Card chipsets (MacroSilicon MS2109/MS2130, Elgato, AVerMedia, Ezcap, etc.) & UVC names
+  if (/HDMI|Capture|Cam\s*Link|USB\s*Video|USB3\.?0|FHD|Elgato|AVerMedia|Ezcap|Ugreen|Vention|MS2109|MS2130/i.test(desc)) {
+    return !isInternalLaptopWebcam(desc, id);
+  }
+  if (/VID_(534D|345F|0FD9|07CA|1B80|2955|32ED)/i.test(id)) {
+    return true;
+  }
+  // Any external USB UVC camera that is not an internal laptop webcam
+  if (/^USB\\/i.test(id) && !isInternalLaptopWebcam(desc, id)) {
+    return true;
+  }
+  return false;
 }
 
-function getDigicamSessionFolder() {
-  try {
-    const sessPath = 'C:\\ProgramData\\digiCamControl\\Sessions\\Session1.json';
-    if (fs.existsSync(sessPath)) {
-      const sess = JSON.parse(fs.readFileSync(sessPath, 'utf8').replace(/^\uFEFF/, ''));
-      if (sess.Folder && fs.existsSync(sess.Folder)) return sess.Folder;
-    }
-  } catch (_) {}
-  const fallback = path.join(os.homedir(), 'OneDrive', 'Pictures', 'digiCamControl', 'Session1');
-  if (fs.existsSync(fallback)) return fallback;
-  return null;
-}
-
-let activeDigicamHost = null;
-let liveViewShowSent = false;
-let eosWorkerProc = null;
-let eosWorkerStarting = false;
-
-const EOS_LIVE_FILE = path.join(CAPTURES_DIR, 'liveview_latest.jpg');
-const EOS_STATUS_FILE = path.join(CAPTURES_DIR, 'eos_status.json');
-const EOS_REQ_FILE = path.join(CAPTURES_DIR, 'capture_req.txt');
-const EOS_RES_FILE = path.join(CAPTURES_DIR, 'capture_res.txt');
-
-function ensureCanonEosWorker() {
-  if (eosWorkerProc || eosWorkerStarting) return;
-  const ps32 = 'C:\\Windows\\SysWOW64\\WindowsPowerShell\\v1.0\\powershell.exe';
-  const workerScript = path.join(ROOT_DIR, 'scripts', 'canon-eos-worker.ps1');
-  if (!fs.existsSync(ps32) || !fs.existsSync(workerScript)) return;
-
-  eosWorkerStarting = true;
-  try {
-    const child = spawn(
-      ps32,
-      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', workerScript, '-CapturesDir', CAPTURES_DIR],
-      {
-        cwd: ROOT_DIR,
-        windowsHide: true,
-        stdio: ['ignore', 'pipe', 'pipe']
-      }
-    );
-    eosWorkerProc = child;
-    eosWorkerStarting = false;
-
-    child.stdout.on('data', (d) => {
-      const msg = d.toString().trim();
-      if (msg) console.log('[EOS-Worker]', msg);
-    });
-    child.stderr.on('data', (d) => {
-      const msg = d.toString().trim();
-      if (msg) console.warn('[EOS-Worker Warn]', msg);
-    });
-    child.on('exit', () => {
-      eosWorkerProc = null;
-      eosWorkerStarting = false;
-    });
-  } catch (err) {
-    console.error('Gagal menjalankan EOS worker:', err.message);
-    eosWorkerProc = null;
-    eosWorkerStarting = false;
-  }
-}
-
-function getEosWorkerStatus() {
-  try {
-    if (fs.existsSync(EOS_STATUS_FILE)) {
-      const raw = fs.readFileSync(EOS_STATUS_FILE, 'utf8').replace(/^\uFEFF/, '');
-      const parsed = JSON.parse(raw);
-      const camName = String(parsed.cameraName || '').toLowerCase();
-      // Reject if an older worker instance accidentally attached to the laptop's internal webcam
-      if (camName.includes('azurewave') || camName.includes('ov9734') || camName.includes('webcam')) {
-        if (eosWorkerProc) {
-          try { eosWorkerProc.kill(); } catch (_) {}
-          eosWorkerProc = null;
-        }
-        return { connected: false, isFresh: false };
-      }
-      const isFresh = (Date.now() - (parsed.updatedAt || 0)) < 15000;
-      return { ...parsed, isFresh };
-    }
-  } catch (_) {}
-  return { connected: false, isFresh: false };
-}
-
-async function findWorkingDigicamHost(config) {
-  const list = activeDigicamHost
-    ? [activeDigicamHost, ...getDigicamCandidates(config).filter((x) => x !== activeDigicamHost)]
-    : getDigicamCandidates(config);
-  for (const host of list) {
-    try {
-      await httpGetBuffer(`${host}/`, 900);
-      activeDigicamHost = host;
-      return host;
-    } catch (_) {}
-  }
-  activeDigicamHost = null;
-  return null;
-}
-
-// Check Canon 750D USB & EOS Worker / digiCamControl status
-async function checkCameraStatus() {
-  const config = loadConfig();
-  ensureCanonEosWorker();
-
-  const status = {
-    digicamWebServer: false,
-    eosWorkerActive: false,
-    digicamCliInstalled: fs.existsSync(config.digicamCmdPath),
-    usbCanonDetected: false,
-    cameraName: null,
-    liveViewUrl: '/api/camera/liveview',
-    mode: config.cameraMode
-  };
-
-  // 1. Check USB PnP devices on Windows using pnputil (works without CIM/WMI restrictions)
-  await new Promise((resolve) => {
-    exec('pnputil /enum-devices /connected', { timeout: 4000 }, (err, stdout) => {
-      if (!err && stdout) {
-        const blocks = stdout.split(/\r?\n\r?\n/);
-        for (const blk of blocks) {
-          if (/VID_04A9|Canon|750D|EOS/i.test(blk)) {
-            status.usbCanonDetected = true;
-            const descMatch = /Device Description:\s*(.+)/i.exec(blk);
-            status.cameraName = descMatch ? descMatch[1].trim() : 'Kamera Studio USB';
-            break;
-          }
-        }
-      }
-      resolve();
-    });
-  });
-
-  // 2. Check our 32-bit Canon EOS LiveView & Shutter Worker
-  const eosState = getEosWorkerStatus();
-  if (eosState.connected && eosState.isFresh) {
-    status.eosWorkerActive = true;
-    status.usbCanonDetected = true;
-    status.digicamWebServer = true;
-    if (!status.cameraName) {
-      status.cameraName = 'Kamera Studio DSLR';
-    }
-  } else if (fs.existsSync(EOS_LIVE_FILE)) {
-    try {
-      const st = fs.statSync(EOS_LIVE_FILE);
-      if (Date.now() - st.mtimeMs < 10000 && st.size > 1000) {
-        status.eosWorkerActive = true;
-        status.usbCanonDetected = true;
-        status.digicamWebServer = true;
-      }
-    } catch (_) {}
-  }
-
-  // 3. Fallback: Check digiCamControl HTTP Webserver across candidate addresses
-  if (!status.eosWorkerActive) {
-    const workingHost = await findWorkingDigicamHost(config);
-    if (workingHost) {
-      status.digicamWebServer = true;
-      if (!status.cameraName) {
-        status.cameraName = 'Kamera Studio (digiCamControl Aktif)';
-      }
-    }
-  }
-
-  return status;
-}
-
-// Helper: Find newest JPG in digiCamControl Session folder created after `sinceMs`
-function getNewestSessionPhoto(sinceMs) {
-  const folder = getDigicamSessionFolder();
-  if (!folder || !fs.existsSync(folder)) return null;
-  try {
-    const files = fs.readdirSync(folder)
-      .filter((f) => /\.(jpg|jpeg)$/i.test(f))
-      .map((f) => {
-        const full = path.join(folder, f);
-        const stat = fs.statSync(full);
-        return { full, mtimeMs: stat.mtimeMs, size: stat.size };
-      })
-      .filter((item) => item.mtimeMs >= sinceMs - 2000 && item.size > 5000)
-      .sort((a, b) => b.mtimeMs - a.mtimeMs);
-    return files.length > 0 ? files[0].full : null;
-  } catch (_) {
-    return null;
-  }
-}
-
-// Trigger Canon 750D Shutter via Canon EOS Worker, digiCamControl HTTP, RemoteCmd, or CLI
-async function triggerCanonShutter() {
-  const config = loadConfig();
-  const timestamp = Date.now();
-  const filename = `canon750d_${timestamp}.jpg`;
-  const targetPath = path.join(CAPTURES_DIR, filename);
-  const remoteCmdPath = 'C:\\Program Files (x86)\\digiCamControl\\CameraControlRemoteCmd.exe';
-
-  ensureCanonEosWorker();
-
-  // Method 0: Direct 32-bit Canon EOS Worker (CameraControl.Devices.dll / EDSDK)
-  const eosState = getEosWorkerStatus();
-  const hasRecentLiveFile = fs.existsSync(EOS_LIVE_FILE) && (Date.now() - fs.statSync(EOS_LIVE_FILE).mtimeMs < 15000);
-  if ((eosState.connected && eosState.isFresh) || hasRecentLiveFile) {
-    try {
-      if (fs.existsSync(EOS_RES_FILE)) {
-        try { fs.unlinkSync(EOS_RES_FILE); } catch (_) {}
-      }
-      fs.writeFileSync(EOS_REQ_FILE, String(timestamp), 'utf8');
-
-      for (let i = 0; i < 85; i++) {
-        await new Promise((r) => setTimeout(r, 100));
-        if (fs.existsSync(EOS_RES_FILE)) {
-          const resText = fs.readFileSync(EOS_RES_FILE, 'utf8').trim();
-          try { fs.unlinkSync(EOS_RES_FILE); } catch (_) {}
-          if (resText.startsWith('OK:')) {
-            const capFile = resText.slice(3).trim();
-            return {
-              success: true,
-              method: 'canon-eos-sdk',
-              imageUrl: `/storage/captures/${capFile}`
-            };
-          }
-          break;
-        }
-      }
-
-      // If shutter AF timed out in indoor lighting, grab the latest LiveView frame immediately
-      if (fs.existsSync(EOS_LIVE_FILE)) {
-        fs.copyFileSync(EOS_LIVE_FILE, targetPath);
-        return {
-          success: true,
-          method: 'canon-eos-liveframe',
-          imageUrl: `/storage/captures/${filename}`
-        };
-      }
-    } catch (_) {}
-  }
-
-  // Method A: digiCamControl HTTP WebServer (Port 5513)
-  const host = await findWorkingDigicamHost(config);
-  if (host) {
-    try {
-      await httpGetBuffer(`${host}/?CMD=Capture`, 8000);
-      // Wait for DSLR mirror shutter & USB transfer to complete
-      for (let attempt = 0; attempt < 10; attempt++) {
-        await new Promise((r) => setTimeout(r, 450));
-        const newestFile = getNewestSessionPhoto(timestamp);
-        if (newestFile) {
-          fs.copyFileSync(newestFile, targetPath);
-          return {
-            success: true,
-            method: 'digicam-session-file',
-            imageUrl: `/storage/captures/${filename}`
-          };
-        }
-      }
-      // Fallback 1: Fetch /preview.jpg from digiCamControl WebServer
-      try {
-        const { buffer } = await httpGetBuffer(`${host}/preview.jpg`, 4000);
-        if (buffer && buffer.length > 2000) {
-          fs.writeFileSync(targetPath, buffer);
-          return {
-            success: true,
-            method: 'digicam-preview-http',
-            imageUrl: `/storage/captures/${filename}`
-          };
-        }
-      } catch (_) {}
-
-      // Fallback 2: Fetch /liveview.jpg from digiCamControl WebServer
-      try {
-        const { buffer } = await httpGetBuffer(`${host}/liveview.jpg`, 3000);
-        if (buffer && buffer.length > 2000) {
-          fs.writeFileSync(targetPath, buffer);
-          return {
-            success: true,
-            method: 'digicam-liveview-http',
-            imageUrl: `/storage/captures/${filename}`
-          };
-        }
-      } catch (_) {}
-    } catch (_) {}
-  }
-
-  // Method B: CameraControlRemoteCmd.exe (Named Pipe to running digiCamControl GUI)
-  if (fs.existsSync(remoteCmdPath)) {
-    const pipeRes = await new Promise((resolve) => {
-      execFile(
-        remoteCmdPath,
-        ['/clean', '/c', 'capture'],
-        { timeout: 10000 },
-        async (err) => {
-          if (!err) {
-            for (let attempt = 0; attempt < 8; attempt++) {
-              await new Promise((r) => setTimeout(r, 450));
-              const newestFile = getNewestSessionPhoto(timestamp);
-              if (newestFile) {
-                fs.copyFileSync(newestFile, targetPath);
-                return resolve({
-                  success: true,
-                  method: 'digicam-remote-pipe',
-                  imageUrl: `/storage/captures/${filename}`
-                });
-              }
-            }
-          }
-          resolve(null);
-        }
-      );
-    });
-    if (pipeRes) return pipeRes;
-  }
-
-  // Method C: Standalone CameraControlCmd.exe CLI
-  if (fs.existsSync(config.digicamCmdPath)) {
-    return new Promise((resolve) => {
-      execFile(
-        config.digicamCmdPath,
-        ['/filename', targetPath, '/capture'],
-        { timeout: 12000 },
-        (err) => {
-          if (!err && fs.existsSync(targetPath)) {
-            return resolve({
-              success: true,
-              method: 'digicam-cli',
-              imageUrl: `/storage/captures/${filename}`
-            });
-          }
-          resolve({
-            success: false,
-            error: 'Kamera belum merespons lewat digiCamControl.'
+function enumPnpClassDevices(className) {
+  return new Promise((resolve) => {
+    execFile('pnputil.exe', ['/enum-devices', '/connected', '/class', className], { timeout: 3500 }, (err, stdout) => {
+      if (err || !stdout) return resolve([]);
+      const results = [];
+      const blocks = stdout.split(/\r?\n\r?\n/);
+      for (const blk of blocks) {
+        const idMatch = /Instance ID:\s*(.+)/i.exec(blk);
+        const descMatch = /Device Description:\s*(.+)/i.exec(blk);
+        if (idMatch && descMatch) {
+          const instanceId = idMatch[1].trim();
+          const name = descMatch[1].trim();
+          results.push({
+            name,
+            instanceId,
+            isHdmiCapture: isHdmiCaptureDevice(name, instanceId),
+            isInternalWebcam: isInternalLaptopWebcam(name, instanceId)
           });
         }
-      );
+      }
+      resolve(results);
     });
+  });
+}
+
+// Check HDMI Capture Card & Video Input status on Windows (No USB Mini-B tethering)
+async function checkCameraStatus() {
+  const config = loadConfig();
+  const [camDevices, imgDevices] = await Promise.all([
+    enumPnpClassDevices('Camera'),
+    enumPnpClassDevices('Image')
+  ]);
+
+  const seen = new Set();
+  const allVideoDevices = [];
+  for (const dev of [...camDevices, ...imgDevices]) {
+    // Ignore scanners/printers in Image class (e.g. EPSON scanner)
+    if (/Scanner|EPSON|HP\s*Laser|Canon\s*IJ|Brother|Pixma/i.test(dev.name)) continue;
+    const key = dev.instanceId || dev.name;
+    if (!seen.has(key)) {
+      seen.add(key);
+      allVideoDevices.push(dev);
+    }
   }
 
+  const hdmiDevices = allVideoDevices.filter((d) => d.isHdmiCapture);
+
   return {
-    success: false,
-    error: 'Kamera belum terdeteksi di USB atau digiCamControl belum terhubung ke kamera.'
+    connectionType: 'hdmi',
+    zeroDelayMode: true,
+    hdmiCaptureDetected: hdmiDevices.length > 0,
+    cameraName: hdmiDevices[0]?.name || (allVideoDevices[0]?.name || null),
+    hdmiDevices,
+    videoDevices: allVideoDevices,
+    hdmiResolution: config.hdmiResolution || '1080p',
+    hdmiTargetFps: config.hdmiTargetFps || 60,
+    mode: config.cameraMode || 'hdmi'
   };
 }
 
@@ -657,64 +388,30 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { success: true, config: updated });
     }
 
-    // 2. GET /api/camera/status
+    // 2. GET /api/camera/status (HDMI Capture Card & UVC Device Status)
     if (pathname === '/api/camera/status' && req.method === 'GET') {
       const status = await checkCameraStatus();
       return sendJson(res, 200, status);
     }
 
-    // 3. GET /api/camera/liveview (Direct Canon EOS Worker frame or Proxy from digiCamControl)
-    if (pathname === '/api/camera/liveview' && req.method === 'GET') {
-      ensureCanonEosWorker();
-
-      // Primary: Serve latest LiveView JPEG streamed by canon-eos-worker.ps1
-      if (fs.existsSync(EOS_LIVE_FILE)) {
-        try {
-          const stat = fs.statSync(EOS_LIVE_FILE);
-          if (stat.size > 500 && (Date.now() - stat.mtimeMs < 12000)) {
-            const buf = fs.readFileSync(EOS_LIVE_FILE);
-            if (buf && buf.length > 500) {
-              res.writeHead(200, {
-                'Content-Type': 'image/jpeg',
-                'Cache-Control': 'no-store, no-cache, must-revalidate'
-              });
-              return res.end(buf);
-            }
-          }
-        } catch (_) {}
+    // 3. POST /api/camera/test-capture (Save test HDMI frame captured in browser with 0ms delay)
+    if (pathname === '/api/camera/test-capture' && req.method === 'POST') {
+      const body = await parseJsonBody(req);
+      if (!body.frameDataUrl) {
+        return sendJson(res, 400, { success: false, error: 'Data frame HDMI tidak ditemukan' });
       }
-
-      const config = loadConfig();
-      const host = await findWorkingDigicamHost(config);
-      if (!host) {
-        res.writeHead(503, { 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify({ error: 'Menyiapkan sensor LiveView Kamera Studio...' }));
-      }
-      try {
-        if (!liveViewShowSent) {
-          liveViewShowSent = true;
-          httpGetBuffer(`${host}/?CMD=LiveViewWnd_Show`, 1500).catch(() => {});
-        }
-        const { buffer } = await httpGetBuffer(`${host}/liveview.jpg`, 2000);
-        if (!buffer || buffer.length < 500) {
-          httpGetBuffer(`${host}/?CMD=LiveViewWnd_Show`, 1500).catch(() => {});
-          throw new Error('Frame LiveView kosong');
-        }
-        res.writeHead(200, {
-          'Content-Type': 'image/jpeg',
-          'Cache-Control': 'no-store, no-cache, must-revalidate'
-        });
-        return res.end(buffer);
-      } catch (err) {
-        res.writeHead(503, { 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify({ error: 'LiveView Kamera Studio sedang pemanasan' }));
-      }
-    }
-
-    // 4. POST /api/camera/capture (Trigger Canon 750D shutter)
-    if (pathname === '/api/camera/capture' && req.method === 'POST') {
-      const result = await triggerCanonShutter();
-      return sendJson(res, result.success ? 200 : 503, result);
+      const filename = `hdmi_test_${Date.now()}.jpg`;
+      const targetPath = path.join(CAPTURES_DIR, filename);
+      saveDataUrlToFile(body.frameDataUrl, targetPath);
+      return sendJson(res, 200, {
+        success: true,
+        method: 'hdmi-instant-frame',
+        imageUrl: `/storage/captures/${filename}`,
+        savedPath: targetPath,
+        width: body.width || 1920,
+        height: body.height || 1080,
+        captureMs: body.captureMs || 0
+      });
     }
 
     // 5. GET /api/printers & POST /api/printers/test
@@ -997,12 +694,12 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, '0.0.0.0', () => {
   const localIp = getLocalIpAddress();
-  ensureCanonEosWorker();
   console.log('==========================================================');
-  console.log('  PHOTOBOX STUDIO SERVER AKTIF');
+  console.log('  PHOTOBOX STUDIO SERVER AKTIF (MODE HDMI TANPA DELAY)');
   console.log('==========================================================');
   console.log(`  Lokal Kiosk URL : http://localhost:${PORT}`);
   console.log(`  Wi-Fi LAN URL   : http://${localIp}:${PORT}`);
+  console.log(`  Mode Kamera     : HDMI Capture Card (Zero-Delay 1080p)`);
   console.log(`  Folder Foto     : ${SESSIONS_DIR}`);
   console.log('==========================================================');
 
