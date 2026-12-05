@@ -290,9 +290,38 @@
     }
   }
 
-  // Screen Navigation
-  function goToScreen(screenId) {
+  // Screen Navigation (Forward-only lock once frame is confirmed & capture starts)
+  const SCREEN_ORDER = {
+    home: 0,
+    templates: 1,
+    capture: 2,
+    editor: 3,
+    finish: 4
+  };
+
+  function isSessionLockedFromBack() {
+    return state.currentScreen === 'capture' || state.currentScreen === 'editor' || state.currentScreen === 'finish';
+  }
+
+  function pushHistoryGuard() {
+    try {
+      window.history.pushState({ photoboxGuard: true, screen: state.currentScreen }, '', window.location.href);
+    } catch (_) {}
+  }
+
+  function goToScreen(screenId, opts = {}) {
+    const currentOrder = SCREEN_ORDER[state.currentScreen] ?? 0;
+    const nextOrder = SCREEN_ORDER[screenId] ?? 0;
+
+    // Prevent going back once user has entered Capture / Editor / Finish unless explicitly forced (Finish -> Home or Admin Reset)
+    if (!opts.force && isSessionLockedFromBack() && nextOrder < currentOrder) {
+      showToast('Sesi sedang berlangsung — tidak dapat kembali ke halaman sebelumnya.');
+      return;
+    }
+
     state.currentScreen = screenId;
+    pushHistoryGuard();
+
     document.querySelectorAll('.screen').forEach((s) => s.classList.remove('active'));
     const target = document.getElementById(`screen-${screenId}`);
     if (target) target.classList.add('active');
@@ -1950,7 +1979,6 @@
     document.getElementById('btnStartPhotobox').onclick = () => goToScreen('templates');
     document.getElementById('btnBackToHome').onclick = () => goToScreen('home');
     document.getElementById('btnConfirmTemplate').onclick = () => startNewCaptureSession();
-    document.getElementById('btnBackToTemplates').onclick = () => goToScreen('templates');
     const btnReloadTpl = document.getElementById('btnReloadTemplates');
     if (btnReloadTpl) {
       btnReloadTpl.onclick = async () => {
@@ -1974,7 +2002,6 @@
     document.getElementById('btnReviewAcceptNext').onclick = () => closeLargeShotReview('accept');
 
     document.getElementById('btnProceedToEditor').onclick = () => goToScreen('editor');
-    document.getElementById('btnBackToCapture').onclick = () => goToScreen('capture');
 
     // Interactive Frame Color Swatches & Custom Picker
     document.querySelectorAll('#frameColorSwatches .color-swatch').forEach((sw) => {
@@ -2127,9 +2154,31 @@
       handleFinishAndPrint(true);
     };
     document.getElementById('btnSaveOnly').onclick = () => handleFinishAndPrint(false);
-    document.getElementById('btnNewSessionFromFinish').onclick = () => goToScreen('home');
+    document.getElementById('btnNewSessionFromFinish').onclick = () => goToScreen('home', { force: true });
+
+    const btnAdminForceReset = document.getElementById('btnAdminForceResetSession');
+    if (btnAdminForceReset) {
+      btnAdminForceReset.onclick = () => {
+        if (!confirm('Reset sesi pelanggan saat ini dan kembali ke layar awal?')) return;
+        document.getElementById('adminModalBackdrop').classList.remove('open');
+        state.isCapturingSequence = false;
+        goToScreen('home', { force: true });
+        showToast('Sesi berhasil di-reset ke layar awal oleh Admin.');
+      };
+    }
 
     document.getElementById('btnOpenAdmin').onclick = () => promptOpenAdmin();
+
+    // Block Browser Back button & Mouse Back button once capture session starts
+    pushHistoryGuard();
+    window.addEventListener('popstate', () => {
+      pushHistoryGuard();
+      if (isSessionLockedFromBack()) {
+        showToast('Sesi pemotretan sedang berjalan — tidak dapat kembali.');
+      } else if (state.currentScreen === 'templates') {
+        goToScreen('home');
+      }
+    });
 
     let brandTaps = 0;
     let brandTapTimer = null;
@@ -2150,9 +2199,24 @@
         promptOpenAdmin();
         return;
       }
+      const activeTag = document.activeElement?.tagName;
+      const isTyping = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT';
+
+      // Block keyboard back navigation (BrowserBack, Alt+Left, Backspace outside input)
+      if (
+        e.key === 'BrowserBack' ||
+        (e.altKey && e.key === 'ArrowLeft') ||
+        (e.key === 'Backspace' && !isTyping)
+      ) {
+        e.preventDefault();
+        if (isSessionLockedFromBack()) {
+          showToast('Sesi sedang berlangsung — tidak dapat kembali.');
+        }
+        return;
+      }
+
       if (e.code === 'Space' && state.currentScreen === 'capture' && !state.isCapturingSequence) {
-        const activeTag = document.activeElement?.tagName;
-        if (activeTag !== 'INPUT' && activeTag !== 'TEXTAREA' && activeTag !== 'SELECT') {
+        if (!isTyping) {
           e.preventDefault();
           captureManualNextPose();
         }

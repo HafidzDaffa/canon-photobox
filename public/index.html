@@ -127,7 +127,6 @@
         </div>
 
         <div style="display:flex;gap:10px;">
-          <button class="btn btn-secondary" id="btnBackToTemplates">Ganti Bingkai</button>
           <button class="btn btn-primary" id="btnProceedToEditor" style="display:none;">
             Selesai Foto &amp; Lanjut Edit ➡️
           </button>
@@ -222,7 +221,6 @@
           </p>
         </div>
         <div style="display:none;gap:10px;">
-          <button class="btn btn-secondary" id="btnBackToCapture" style="display:none;">⬅️ Kembali ke Kamera</button>
           <button class="btn btn-secondary" id="btnSaveOnly" style="display:none;">Simpan Tanpa Cetak</button>
         </div>
       </div>
@@ -755,9 +753,14 @@
       </div>
 
       <div class="admin-footer">
-        <span style="font-size:12.5px;color:var(--text-muted);">
-          Semua pengaturan tersimpan di <code>storage/config.json</code>
-        </span>
+        <div style="display:flex;align-items:center;gap:12px;">
+          <button class="btn btn-danger btn-sm" id="btnAdminForceResetSession" type="button" title="Khusus Admin: Batalkan sesi aktif dan kembali ke layar utama">
+            Reset Sesi ke Awal
+          </button>
+          <span style="font-size:12.5px;color:var(--text-muted);">
+            Pengaturan tersimpan di <code>storage/config.json</code>
+          </span>
+        </div>
         <button class="btn btn-primary" id="btnSaveAdmin">Simpan Pengaturan Admin</button>
       </div>
     </div>
